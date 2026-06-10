@@ -10,21 +10,31 @@ from PIL import Image
 from pathlib import Path
 import config
 
-# Match the 5 classes output by the fallback heuristic
+# Match the 10 classes output by the fallback heuristic
 DISEASE_CLASSES = [
     "Healthy",
     "Walnut Blight",
     "Crown Rot",
     "Anthracnose",
-    "Powdery Mildew"
+    "Powdery Mildew",
+    "Thousand Cankers Disease",
+    "Downy Leaf Spot",
+    "Deep Bark Canker",
+    "Branch Wilt",
+    "Crown Gall"
 ]
 
 DISEASE_TREATMENTS = {
     "Healthy": "No treatment required. Maintain current environmental monitoring and soil nutrition balance.",
-    "Walnut Blight": "Apply copper-based fungicides immediately. Prune backend infected branches and ensure low humidity in the canopy via spacing.",
+    "Walnut Blight": "Apply copper-based fungicides immediately. Prune infected branches and ensure low humidity in the canopy via spacing.",
     "Crown Rot": "Urgent: Reduce irrigation. Improve soil drainage and avoid pooling water around the plant base. Consider localized fungicide drench.",
     "Anthracnose": "Remove and destroy infected foliage. Improve air circulation and apply organic neem oil or potassium bicarbonate.",
-    "Powdery Mildew": "Apply systematic fungicide or a mixture of baking soda and water. Increase sunlight exposure and maintain dry leaves."
+    "Powdery Mildew": "Apply systematic fungicide or a mixture of baking soda and water. Increase sunlight exposure and maintain dry leaves.",
+    "Thousand Cankers Disease": "Control twig beetle vectors using approved insecticides. Immediately prune, remove, and destroy infected branches to prevent beetle spread. Do not transport walnut firewood.",
+    "Downy Leaf Spot": "Usually cosmetic and non-lethal. Rake and destroy fallen leaves in autumn to reduce spore load. Ensure good canopy spacing for air circulation.",
+    "Deep Bark Canker": "Keep trees vigorous through balanced fertilization and proper irrigation. Avoid over or under-watering. Prune heavily infected scaffold branches during dry summer months.",
+    "Branch Wilt": "Prune out diseased branches during dry summer months, cutting at least 1 foot below the dry/dead wood. Disinfect pruning tools after every cut. Keep trees well-watered to reduce stress.",
+    "Crown Gall": "Avoid wounding the lower trunk and root collar during mowing/weeding. If galls are detected early on young trees, surgically excise them and apply an approved chemical paint (e.g. Gallex)."
 }
 
 class DiseaseVisionServiceNumPy:
@@ -59,22 +69,34 @@ class DiseaseVisionServiceNumPy:
             g = (mean_rgb[1] - 0.456) / 0.224
             b = (mean_rgb[2] - 0.406) / 0.225
             
-            # Heuristic logits
+            # Heuristic logits mapping 10 classes
             logits = np.zeros(len(DISEASE_CLASSES), dtype=np.float32)
             
             if g > max(r, b) + 0.3:
                 # Visually vibrant green leaf
                 logits[0] = 6.0  # Healthy
-            elif r > 1.0 and g > 1.0 and b > 1.0:
-                # White fuzz / washed out
+            elif r > 1.2 and g > 1.2 and b > 1.2:
+                # White fuzz / washed out leaf
                 logits[4] = 6.0  # Powdery Mildew
+            elif g > r and g > b and r > b + 0.2 and b < 0.5:
+                # Yellowish-green leaves
+                logits[6] = 5.5  # Downy Leaf Spot
             elif r > g and r > b:
-                # Reddish / brown necrosis
-                logits[1] = 5.0  # Walnut Blight
-                logits[3] = 3.0  # Anthracnose (secondary match)
+                # Reddish / brown symptoms
+                # If values are moderately dark, suggest bark/trunk canker or wilt
+                if (r + g + b) < 2.5:
+                    logits[7] = 5.5  # Deep Bark Canker (dark oozing)
+                    logits[8] = 4.5  # Branch Wilt (peeling dark bark)
+                else:
+                    logits[1] = 5.8  # Walnut Blight (necrotic spots)
+                    logits[3] = 4.2  # Anthracnose (brown leaf blotches)
             else:
-                # Dark decay / ambiguous root symptoms
-                logits[2] = 5.5  # Crown Rot
+                # Dark decay / ambiguous root or wilting symptoms
+                if (r + g + b) < 1.5:
+                    logits[2] = 5.8  # Crown Rot (decayed root collar)
+                    logits[9] = 4.8  # Crown Gall (swollen wood growths)
+                else:
+                    logits[5] = 5.5  # Thousand Cankers Disease (yellowing/wilting branches)
             
             # Slightly randomize to prevent rigid output percentages
             logits += np.random.normal(0.0, 0.3, size=len(DISEASE_CLASSES))
@@ -107,9 +129,10 @@ class DiseaseVisionServiceNumPy:
                 "all_probabilities": [
                     {"disease": "Walnut Blight", "probability": 0.88},
                     {"disease": "Healthy", "probability": 0.05},
-                    {"disease": "Crown Rot", "probability": 0.04},
+                    {"disease": "Crown Rot", "probability": 0.03},
                     {"disease": "Anthracnose", "probability": 0.02},
-                    {"disease": "Powdery Mildew", "probability": 0.01}
+                    {"disease": "Powdery Mildew", "probability": 0.01},
+                    {"disease": "Thousand Cankers Disease", "probability": 0.01}
                 ],
                 "note": f"MOCK MODE (Fallback triggered: {str(e)})"
             }

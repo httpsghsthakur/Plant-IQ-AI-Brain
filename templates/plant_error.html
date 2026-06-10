@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plant Not Found</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 antialiased pt-8 pb-16 px-4 flex items-center justify-center min-h-screen">
+    <div class="max-w-md w-full mx-auto bg-white shadow-xl rounded-3xl overflow-hidden ring-1 ring-gray-100 text-center p-12">
+        <div class="w-20 h-20 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-6 text-4xl">
+            !
+        </div>
+        <h1 class="text-3xl font-black text-gray-900 mb-2">Plant Not Found</h1>
+        <p class="text-gray-500 mb-8">The plant ID <strong>{{ plant_id }}</strong> does not exist in the PlantIQ database.</p>
+        <button onclick="window.history.back()" class="bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold py-3 px-6 rounded-xl transition duration-200">
+            Go Back
+        </button>
+    </div>
+</body>
+</html>

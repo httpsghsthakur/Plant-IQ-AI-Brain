@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plant {{ plant.plant_id }} - Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 antialiased pt-8 pb-16 px-4">
+    <div class="max-w-md mx-auto relative relative bg-white shadow-xl rounded-3xl overflow-hidden ring-1 ring-gray-100">
+        <!-- Header -->
+        <div class="bg-emerald-600 px-6 py-8 text-center text-white">
+            <h1 class="text-3xl font-black tracking-tight uppercase">PLANT {{ plant.plant_id }}</h1>
+            <p class="mt-2 text-emerald-100 font-medium">Digital Plant Passport</p>
+        </div>
+
+        <div class="px-6 py-8">
+            <!-- 1. BASIC DETAILS -->
+            <h2 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Basic Details</h2>
+            <div class="bg-gray-50 rounded-xl p-4 mb-6 ring-1 ring-gray-200 shadow-sm flex justify-between items-center">
+                <div>
+                    <p class="text-sm text-gray-500">Created On</p>
+                    <p class="font-bold text-gray-900">{{ plant.created_at }}</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-sm text-gray-500">Status</p>
+                    {% if plant.status == "Healthy" %}
+                        <p class="font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded inline-block">Healthy</p>
+                    {% else %}
+                        <p class="font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded inline-block">{{ plant.status }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- 2. CURRENT STATE -->
+            <h2 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Current State</h2>
+            <div class="flex items-center gap-4 mb-8">
+                <div class="w-12 h-12 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-black text-xl">
+                    ✓
+                </div>
+                <div>
+                    <h3 class="font-bold text-lg text-gray-900">Active & Monitored</h3>
+                    {% if plant.actions|length > 0 %}
+                    <p class="text-sm text-gray-500">Last updated: {{ plant.actions[-1].timestamp }}</p>
+                    {% else %}
+                    <p class="text-sm text-gray-500">Last updated: {{ plant.created_at }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- 3. ACTION HISTORY -->
+            <h2 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Action History</h2>
+            <div class="border-l-2 border-emerald-100 ml-3 pl-6 space-y-6 relative">
+                
+                {% if plant.actions|length > 0 %}
+                    {% for action in plant.actions|reverse %}
+                    <div class="relative">
+                        <div class="absolute -left-[31px] bg-white w-4 h-4 rounded-full border-2 border-emerald-500 shadow py-0 my-0 mt-1"></div>
+                        <h4 class="font-bold text-gray-900">{{ action.name }}</h4>
+                        <p class="text-sm text-gray-500">{{ action.timestamp }}</p>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <!-- 4. EMPTY STATE -->
+                    <div class="text-gray-400 italic py-4">No actions yet</div>
+                {% endif %}
+                
+            </div>
+        </div>
+        
+        <!-- Footer -->
+        <div class="bg-gray-100 px-6 py-4 text-center border-t border-gray-200">
+            <p class="text-xs text-gray-500 font-bold uppercase tracking-widest">Powered by PlantIQ Backend</p>
+        </div>
+    </div>
+</body>
+</html>

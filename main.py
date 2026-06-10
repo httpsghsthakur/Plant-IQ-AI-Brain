@@ -64,6 +64,13 @@ app = FastAPI(
 # Setup middleware
 setup_middleware(app)
 
+# Mount static files directory securely for QR codes
+from fastapi.staticfiles import StaticFiles
+import os
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+QR_DIR = os.path.join(BASE_DIR, "qr_codes")
+os.makedirs(QR_DIR, exist_ok=True)
+app.mount("/static_qr", StaticFiles(directory=QR_DIR), name="static_qr")
 # Register routes
 from api.routes.health import router as health_router
 from api.routes.dashboard import router as dashboard_router
@@ -78,6 +85,7 @@ from api.routes.anomaly import router as anomaly_router
 from api.routes.recommendations import router as rec_router
 from api.routes.disease_vision import router as vision_router
 from api.routes.chat import router as chat_router
+from api.routes.qr_tracker import router as qr_router
 
 app.include_router(health_router)
 app.include_router(dashboard_router)
@@ -92,6 +100,7 @@ app.include_router(anomaly_router)
 app.include_router(rec_router)
 app.include_router(vision_router)
 app.include_router(chat_router)
+app.include_router(qr_router)
 
 
 @app.get("/", tags=["Root"])

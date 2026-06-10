@@ -89,6 +89,17 @@ TEST_SIZE = 0.2
 N_ESTIMATORS = 100
 MAX_DEPTH = 8
 
+# ─── TensorFlow CNN Training Parameters ─────────────────────────────
+TF_IMAGE_SIZE = 224
+TF_BATCH_SIZE = 32
+TF_EPOCHS_PHASE1 = 10     # Feature extraction (frozen backbone)
+TF_EPOCHS_PHASE2 = 25     # Fine-tuning (top layers unfrozen)
+TF_LEARNING_RATE_PHASE1 = 1e-3
+TF_LEARNING_RATE_PHASE2 = 1e-5
+TF_NUM_CLASSES = 36        # 36 disease classes across 12 crop types
+TF_CROP_TYPES = 12
+TF_BACKBONE = "EfficientNetB0"
+
 # ─── API Configuration ──────────────────────────────────────────────────
 API_HOST = "0.0.0.0"
 API_PORT = int(os.environ.get("PORT", 8000))

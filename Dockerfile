@@ -10,19 +10,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app \
     PORT=8000
 
-# Install system dependencies (required for ML packages and worker management)
+# Install system dependencies (libgomp1 is required for XGBoost/Scikit-Learn parallel computing)
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       gcc \
-       python3-dev \
        libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
 COPY requirements.txt /app/
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 
 # Create models directory
 RUN mkdir -p /app/trained_models

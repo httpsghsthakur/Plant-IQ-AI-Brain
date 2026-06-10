@@ -26,5 +26,10 @@ data/plantvillage_extracted/
 .DS_Store
 Thumbs.db
 node_modules
-node_modules
-node_modules
+
+# Dataset
+data/tf_disease_dataset/
+
+# Model training logs and TensorBoard runs
+trained_models/disease_vision_tf/logs/
+trained_models/disease_vision_tf/*.csv

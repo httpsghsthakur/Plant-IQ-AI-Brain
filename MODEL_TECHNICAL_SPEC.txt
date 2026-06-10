@@ -1,0 +1,171 @@
+================================================================================
+          PLANTIQ AI BRAIN - TECHNICAL ARCHITECTURE & MODEL SPECIFICATION
+================================================================================
+Version: 3.0.0 (Production Release)
+Domain: Industrial Nursery Management & Precision Agriculture
+System Type: Multi-Agent Predictive, Computer Vision, & Generative AI Ecosystem
+Last Updated: June 2026
+================================================================================
+
+1. SYSTEM OVERVIEW
+--------------------------------------------------------------------------------
+The PlantIQ AI Brain is a sophisticated backend intelligence layer designed to 
+transform raw nursery data (sensors, worker logs, and imagery) into actionable 
+operational insights. It utilizes a hybrid architecture of Deep Learning (CNNs), 
+Gradient Boosted Trees (XGBoost/GBM), Classical Machine Learning (Scikit-Learn), 
+and Generative AI (LLMs) to provide 360-degree visibility over nursery health, 
+economics, and resource management. All models are exposed via high-performance, 
+containerized FastAPI endpoints.
+
+--------------------------------------------------------------------------------
+2. COMPUTER VISION ENGINE (DISEASE_VISION)
+--------------------------------------------------------------------------------
+The vision subsystem diagnoses crop diseases from images. It uses a unified 
+multi-model architecture where the API automatically routes inference to the 
+best-suited model while keeping a fallback strategy.
+
+A. New TensorFlow/Keras CNN (Crop-Agnostic Classifier)
+   *   PURPOSE: Broad disease detection across 12 crop families.
+   *   ARCHITECTURE: EfficientNetB0 backbone + custom classification head.
+   *   IMAGE SIZE: 128x128x3 (optimized for CPU/edge deployment).
+   *   FRAMEWORK: TensorFlow 2.15+ / Keras.
+   *   CLASSIFICATION HEAD:
+       - Input Layer (128x128x3) -> Data Augmentation (Flips, Rotation, Zoom,
+         Contrast, Brightness, Translation)
+       - Preprocessing (EfficientNet scaling) -> EfficientNetB0 base
+       - GlobalAveragePooling2D
+       - BatchNormalization -> Dense (256, ReLU) -> Dropout (0.4)
+       - BatchNormalization -> Dense (128, ReLU) -> Dropout (0.3)
+       - Output Dense (36 classes, Softmax)
+   *   DATASET & CLASS DETAILS:
+       - 15,000+ (augmented to 47,713 total) labeled PlantVillage crop images.
+       - 12 Crop types: Apple, Cherry, Corn, Grape, Peach, Pepper, Potato,
+         Strawberry, Tomato, Squash, Blueberry, Raspberry.
+       - 36 total disease/healthy classes.
+   *   TRAINING LOGIC:
+       - Phase 1 (Feature Extraction): Freeze the backbone, train only the head
+         for 5 epochs with Adam (lr=1e-3). Caches data in-RAM for speed.
+       - Phase 2 (Fine-Tuning): Unfreeze the top 20 layers of the backbone,
+         train for 10 epochs with a low learning rate (lr=1e-5).
+       - Class-weight balancing applied to handle class imbalances.
+       - Callbacks: Model checkpointing (saves best validation accuracy), 
+         Early Stopping (patience=5/7), and Learning Rate Reduction on Plateau.
+
+B. PyTorch CNN (Walnut-Specific Classifier)
+   *   PURPOSE: High-precision leaf disease detection for walnuts.
+   *   ARCHITECTURE: ShuffleNetV2 (Highly efficient mobile-oriented CNN).
+   *   FRAMEWORK: PyTorch / Torchvision.
+   *   CLASSES: 5 walnut-specific classes:
+       1. Healthy Leaf
+       2. Walnut Blight (Xanthomonas arboricola pv. juglandis)
+       3. Crown Rot (Phytophthora)
+       4. Anthracnose (Gnomonia leptostyla)
+       5. Powdery Mildew (Phyllactinia guttata)
+   *   TRAINING LOGIC: Transfer learning from ImageNet-pretrained weights, 
+       fine-tuning the final linear classifier.
+
+C. Unified Inference Layer (Inference Service)
+   *   Exposed as a unified service class `UnifiedVisionService`.
+   *   Tries to run the TensorFlow model for general leaf classification.
+   *   Falls back to PyTorch-based ShuffleNetV2 if TensorFlow model is loading
+       or if a walnut-specific sub-classification is requested.
+
+--------------------------------------------------------------------------------
+3. PLANT HEALTH & VITALITY SCORER (PLANT_HEALTH)
+--------------------------------------------------------------------------------
+   *   PURPOSE: Real-time health scoring and mortality risk prediction.
+   *   ARCHITECTURE: Gradient Boosting Regressor & Binary Classifier Ensemble.
+   *   FRAMEWORK: Scikit-Learn.
+   *   FEATURES USED (20+): Height deviation, Caliper thickness, growth rate, 
+       stress count, environmental metrics (Vapor Pressure Deficit, Soil Moisture).
+   *   MODELS:
+       - Growth Predictor: Gradient Boosting Regressor that models optimal plant 
+         growth curves based on variety and age.
+       - Health Scorer: Computes a continuous index (0 to 100) based on growth 
+         consistency and stress history.
+       - Mortality Classifier: Probabilistic estimator predicting survival risk 
+         over a 12-month window. Categorizes plants into: [OPTIMAL, STABLE, AT_RISK, CRITICAL].
+
+--------------------------------------------------------------------------------
+4. YIELD FORECASTING & BIOMETRICS (YIELD_FORECASTING)
+--------------------------------------------------------------------------------
+   *   PURPOSE: Long-term harvest prediction and biomass estimation.
+   *   ARCHITECTURE: XGBoost (Extreme Gradient Boosting).
+   *   FRAMEWORK: XGBoost Python API.
+   *   DATA INPUTS: Historical growth logs, variety-specific growth limits, 
+       soil nutrition coefficients, and weather forecasts.
+   *   MECHANISM: Models non-linear growth dynamics to project caliper thickness 
+       and sapling height 12-36 months out. Estimates future market value for 
+       nursery inventory to aid cash-flow forecasting.
+
+--------------------------------------------------------------------------------
+5. ENVIRONMENTAL & IOT ANALYTICS (ENVIRONMENTAL)
+--------------------------------------------------------------------------------
+   *   PURPOSE: Anomaly detection, microclimate analysis, and stress classification.
+   *   ARCHITECTURE: Isolation Forest (Unsupervised) + Heuristic Expert Rules.
+   *   FRAMEWORK: Scikit-Learn.
+   *   MODELS:
+       - Moisture Predictor: Random Forest regressor forecasting soil moisture trends.
+       - Temp Predictor: Random Forest regressor forecasting greenhouse temperatures.
+       - Anomaly Detector: Isolation Forest that flags abnormal sensory signals 
+         (e.g., sensor failure, pipe bursts, or thermal runaway).
+       - Rule Engine: Identifies crop stress (e.g., Cold stress, Heat stress, Waterlogging, Drought).
+
+--------------------------------------------------------------------------------
+6. GRAFT PREDICTION (GRAFT_PREDICTION)
+--------------------------------------------------------------------------------
+   *   PURPOSE: Predict success probability of grafting operations.
+   *   ARCHITECTURE: Random Forest Classifier.
+   *   FRAMEWORK: Scikit-Learn.
+   *   INPUTS: Rootstock variety, Scion variety, worker experience, grafting 
+       method, ambient temperature, relative humidity, and season.
+   *   OUTPUT: Success probability (0.0 to 1.0) and optimal grafting windows.
+
+--------------------------------------------------------------------------------
+7. WORKER PERFORMANCE & RESOURCE OPTIMIZATION (WORKER_PERFORMANCE)
+--------------------------------------------------------------------------------
+   *   PURPOSE: Workforce optimization, task assignment, and burnout prevention.
+   *   ARCHITECTURE: Logistic Regression & Ensemble Classifiers.
+   *   FRAMEWORK: Scikit-Learn.
+   *   MODELS:
+       - Burnout Classifier: Predicts worker burnout based on hours, weather stress, 
+         and task workload.
+       - Absence Predictor: Forecasts scheduling gaps to optimize labor allocation.
+       - Worker Efficiency Index (WEI): Heuristic optimization modeling worker throughput.
+
+--------------------------------------------------------------------------------
+8. FINANCIAL & REVENUE PATTERNS (FINANCIAL)
+--------------------------------------------------------------------------------
+   *   PURPOSE: Cost estimation, anomaly detection in expenses, and budget forecasts.
+   *   ARCHITECTURE: Lasso/Ridge Regression and Isolation Forest.
+   *   FRAMEWORK: Scikit-Learn.
+   *   MODELS:
+       - Expense Pattern Detector: Identifies anomalous spikes in operational costs.
+       - Revenue Pattern Predictor: Forecasts monthly revenue based on sapling stock 
+         and market demand indicators.
+
+--------------------------------------------------------------------------------
+9. GENAI ADVISOR (ADVISOR_CHAT)
+--------------------------------------------------------------------------------
+   *   PURPOSE: Real-time, context-aware expert advisor for nursery managers.
+   *   ARCHITECTURE: Retrieval-Augmented Generation (RAG) agent.
+   *   TECHNOLOGY: Gemini 1.5 Pro / Flash.
+   *   CAPABILITIES:
+       - Retrieves real-time nursery status (e.g., total plant counts, health distributions, 
+         sensor alerts) and injects it into the prompt context.
+       - Answers complex horticultural questions, diagnoses symptoms, and recommends 
+         treatment steps (e.g., fungicide dosages, watering frequencies) tailored to 
+         the current greenhouse environment.
+
+--------------------------------------------------------------------------------
+10. DEPLOYMENT, SYNC, & PERFORMANCE TUNING
+--------------------------------------------------------------------------------
+   *   CONTAINERIZATION: Docker container built on python:3.10-slim.
+   *   API LAYER: FastAPI serving async endpoints with Uvicorn.
+   *   DATABASE SYNC: Bi-directional synchronization with Supabase (Postgres)
+       for seamless transactional tracking.
+   *   CPU OPTIMIZATION: All deep learning models use optimized runtime backends
+       (oneDNN operations for TensorFlow, CPU-optimized PyTorch execution) 
+       enabling deployment on resource-constrained cloud VMs without requiring 
+       expensive GPU hardware.
+================================================================================

@@ -30,6 +30,6 @@ COPY . /app/
 # Expose the API port
 EXPOSE 8000
 
-# Run using Gunicorn with Uvicorn workers for production reliability on Render
-# Using 2 workers to balance memory usage on 512MB RAM tiers
-CMD ["sh", "-c", "gunicorn main:app -w 2 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:${PORT:-8000} --timeout 120"]
+# Run using Uvicorn directly in production to minimize memory overhead.
+# This avoids Gunicorn worker overhead and keeps memory usage well under 512MB at boot.
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]

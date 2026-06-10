@@ -165,7 +165,7 @@ class UnifiedVisionService:
     """
     def __init__(self):
         self._tf_service = None
-        self._pt_service = DiseaseVisionService()
+        self._pt_service = None  # Lazy-load PyTorch fallback to save RAM
         self._use_tf = False
 
     def _init_tf(self):
@@ -179,16 +179,25 @@ class UnifiedVisionService:
                 self._use_tf = True
                 print("[OK] Using TensorFlow EfficientNetB0 for inference (36 classes, 12 crops)")
             else:
-                print("[INFO] TF model not available. Using PyTorch ShuffleNetV2 fallback.")
+                print("[INFO] TF model not available. Loading PyTorch ShuffleNetV2 fallback...")
+                self._init_pt()
         except Exception as e:
-            print(f"[INFO] TF service unavailable ({e}). Using PyTorch fallback.")
+            print(f"[INFO] TF service unavailable ({e}). Loading PyTorch fallback...")
+            self._init_pt()
         return self._use_tf
+
+    def _init_pt(self):
+        """Lazy-load PyTorch service if TF fails."""
+        if self._pt_service is None:
+            print("[INFO] Lazy-loading PyTorch ShuffleNetV2 fallback...")
+            self._pt_service = DiseaseVisionService()
 
     def predict(self, file_bytes: bytes) -> dict:
         """Route prediction to the best available model."""
         self._init_tf()
         if self._use_tf:
             return self._tf_service.predict(file_bytes)
+        self._init_pt()
         return self._pt_service.predict(file_bytes)
 
 

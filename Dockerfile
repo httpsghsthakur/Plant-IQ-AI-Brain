@@ -19,7 +19,7 @@ RUN apt-get update \
 # Install Python dependencies
 COPY requirements.txt /app/
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+    && pip install --no-cache-dir -r requirements.txt
 
 # Create models directory
 RUN mkdir -p /app/trained_models

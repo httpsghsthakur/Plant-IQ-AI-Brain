@@ -107,9 +107,17 @@ class TFDiseaseVisionService:
             return False
 
         try:
+            # Set thread constraints on TensorFlow to keep memory overhead minimal on CPU (Render)
+            tf.config.threading.set_intra_op_parallelism_threads(1)
+            tf.config.threading.set_inter_op_parallelism_threads(1)
+
             self.model = keras.models.load_model(str(model_path))
             model_size = model_path.stat().st_size / 1e6
             print(f"[OK] TF EfficientNetB0 model loaded ({model_size:.1f} MB)")
+            
+            # Proactively collect garbage to clean up memory overhead from model compilation/loading
+            import gc
+            gc.collect()
         except Exception as e:
             print(f"[ERROR] Failed to load TF model: {e}")
             return False
@@ -119,7 +127,15 @@ class TFDiseaseVisionService:
         if mapping_path.exists():
             with open(mapping_path) as f:
                 self.class_mapping = json.load(f)
-            self.class_names = [self.class_mapping[str(i)] for i in range(len(self.class_mapping))]
+            
+            # Support both flat list format and nested dict metadata format
+            self.class_names = []
+            for i in range(len(self.class_mapping)):
+                item = self.class_mapping[str(i)]
+                if isinstance(item, dict):
+                    self.class_names.append(item.get("class_name", f"class_{i}"))
+                else:
+                    self.class_names.append(str(item))
             print(f"[OK] Loaded {len(self.class_names)} class labels")
         else:
             print("[WARN] Class mapping not found. Using numeric indices.")
@@ -169,9 +185,9 @@ class TFDiseaseVisionService:
         # Preprocess
         input_tensor = self.process_image(file_bytes)
 
-        # Predict
-        predictions = self.model.predict(input_tensor, verbose=0)
-        probabilities = predictions[0]
+        # Predict (using direct callable to avoid memory leaks associated with model.predict in FastAPI)
+        predictions = self.model(input_tensor, training=False)
+        probabilities = predictions[0].numpy()
 
         # Sort by probability (descending)
         sorted_indices = np.argsort(probabilities)[::-1]

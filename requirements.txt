@@ -28,8 +28,6 @@ qrcode==8.2
 python-dateutil==2.9.0
 
 # Computer Vision (CPU-ONLY for Render Small Tiers)
-torch==2.3.0
-torchvision==0.18.0
 pillow>=10.0.0
 
 # TensorFlow CNN Training & Inference

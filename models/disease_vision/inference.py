@@ -148,8 +148,20 @@ class UnifiedVisionService:
         if self._fallback_service is None:
             self._fallback_service = DiseaseVisionServiceNumPy()
 
-    def predict(self, file_bytes: bytes) -> dict:
-        """Route prediction to the best available model."""
+    def predict(self, file_bytes: bytes, nursery_id: str = None) -> dict:
+        """Route prediction to the best available model, respecting nursery-specific needs."""
+        is_walnut_nursery = False
+        if nursery_id:
+            nursery_lower = str(nursery_id).lower()
+            if "walnut" in nursery_lower or "green-valley" in nursery_lower:
+                is_walnut_nursery = True
+
+        # If it's a Walnut nursery, bypass the general TF model (which has no walnut classes)
+        # and route directly to the walnut-specific colorimetric fallback.
+        if is_walnut_nursery:
+            self._init_fallback()
+            return self._fallback_service.predict(file_bytes)
+
         self._init_tf()
         if self._use_tf:
             return self._tf_service.predict(file_bytes)

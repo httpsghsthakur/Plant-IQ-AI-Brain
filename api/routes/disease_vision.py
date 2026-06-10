@@ -20,8 +20,8 @@ async def analyze_plant_disease_image(
         # Read the raw byte stream from the uploaded file
         file_bytes = await file.read()
         
-        # Pass to the PyTorch inference engine
-        result = vision_service.predict(file_bytes)
+        # Pass to the inference engine (respecting nursery-specific requirements)
+        result = vision_service.predict(file_bytes, nursery_id=nursery_id)
         
         return {
             "status": "success",

@@ -62,6 +62,7 @@ DISEASE_TREATMENTS = {
     # Strawberry
     "Strawberry___Leaf_scorch": "Remove infected leaves. Apply fungicides. Improve air circulation. Avoid overhead watering.",
     "Strawberry___healthy": "No treatment required. Maintain proper mulching and irrigation practices.",
+    "Strawberry___Neopestalotiopsis": "Remove and destroy infected plants and debris. Apply effective fungicides (such as thiram, fludioxonil, or copper-based products). Avoid overhead irrigation to reduce canopy wetness, and use clean, certified disease-free runners.",
     # Tomato
     "Tomato___Bacterial_spot": "Apply copper sprays. Use disease-free seeds. Practice crop rotation. Remove infected plants.",
     "Tomato___Early_blight": "Apply chlorothalonil or copper fungicides. Mulch around plants. Remove lower infected leaves.",

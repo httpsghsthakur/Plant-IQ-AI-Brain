@@ -1,0 +1,14 @@
+[Unit]
+Description=PlantIQ AI Brain - FastAPI Backend
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/plantiq-ai-brain
+Environment="PATH=/var/www/plantiq-ai-brain/venv/bin"
+EnvironmentFile=/var/www/plantiq-ai-brain/.env
+ExecStart=/var/www/plantiq-ai-brain/venv/bin/gunicorn main:app --workers 2 --worker-class uvicorn.workers.UvicornWorker --bind 127.0.0.1:8000 --timeout 120
+
+[Install]
+WantedBy=multi-user.target

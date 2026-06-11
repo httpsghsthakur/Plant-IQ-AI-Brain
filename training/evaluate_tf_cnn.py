@@ -59,7 +59,13 @@ def evaluate(
     if mapping_path.exists():
         with open(mapping_path) as f:
             class_mapping = json.load(f)
-        class_names = [class_mapping[str(i)] for i in range(len(class_mapping))]
+        class_names = []
+        for i in range(len(class_mapping)):
+            item = class_mapping[str(i)]
+            if isinstance(item, dict):
+                class_names.append(item.get("class_name", f"class_{i}"))
+            else:
+                class_names.append(str(item))
     else:
         class_names = None
 
@@ -121,9 +127,9 @@ def evaluate(
     print(f"  Top-5 Accuracy: {top5_accuracy * 100:.2f}%")
 
     # ─── Per-Class Metrics ────────────────────────────────────────────
-    print(f"\n{'─' * 74}")
+    print(f"\n{'=' * 74}")
     print(f"  Per-Class Classification Report")
-    print(f"{'─' * 74}")
+    print(f"{'=' * 74}")
     print(f"\n  {'Class':<50} {'Prec':>6} {'Rec':>6} {'F1':>6} {'Sup':>6}")
     print("  " + "-" * 72)
 
@@ -159,9 +165,9 @@ def evaluate(
     print(f"  {'MACRO AVERAGE':<50} {macro_precision:>6.3f} {macro_recall:>6.3f} {macro_f1:>6.3f} {len(all_labels):>6}")
 
     # ─── Per-Crop Accuracy ────────────────────────────────────────────
-    print(f"\n{'─' * 60}")
+    print(f"\n{'=' * 60}")
     print(f"  Per-Crop Aggregated Accuracy")
-    print(f"{'─' * 60}")
+    print(f"{'=' * 60}")
 
     crop_results = defaultdict(lambda: {"correct": 0, "total": 0, "classes": []})
 
@@ -188,9 +194,9 @@ def evaluate(
         print(f"  [{status}] {crop:<27} {acc * 100:>8.2f}% {data['total']:>8} {len(data['classes']):>8}")
 
     # ─── Top Confused Pairs ───────────────────────────────────────────
-    print(f"\n{'─' * 80}")
+    print(f"\n{'=' * 80}")
     print(f"  Top 20 Most Confused Class Pairs")
-    print(f"{'─' * 80}")
+    print(f"{'=' * 80}")
 
     confusion_pairs = defaultdict(int)
     for true_label, pred_label in zip(all_labels, all_preds):

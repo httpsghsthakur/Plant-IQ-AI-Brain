@@ -1,5 +1,8 @@
 """PlantIQ AI Brain - API Route: Worker Performance"""
 from fastapi import APIRouter, Query
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 import sys
 from pathlib import Path
 
@@ -9,7 +12,8 @@ router = APIRouter(prefix="/api/ai", tags=["Worker Performance"])
 
 
 @router.get("/analyze/worker/{worker_id}")
-async def analyze_worker(worker_id: str, nursery_id: str = Query(...), period_days: int = Query(30)):
+async def analyze_worker(worker_id: str, ctx: AuthenticatedNurseryRequest = Depends(), period_days: int = Query(30)):
+    nursery_id = ctx.nursery_id
     """Get performance scorecard for a specific worker."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -20,7 +24,8 @@ async def analyze_worker(worker_id: str, nursery_id: str = Query(...), period_da
 
 
 @router.get("/analyze/workers")
-async def analyze_all_workers(nursery_id: str = Query(...), period_days: int = Query(30)):
+async def analyze_all_workers(ctx: AuthenticatedNurseryRequest = Depends(), period_days: int = Query(30)):
+    nursery_id = ctx.nursery_id
     """Get performance scores for all workers."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -32,7 +37,8 @@ async def analyze_all_workers(nursery_id: str = Query(...), period_days: int = Q
 
 
 @router.get("/predict/absenteeism")
-async def predict_absenteeism(nursery_id: str = Query(...)):
+async def predict_absenteeism(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Predict workers likely to be absent."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -42,7 +48,8 @@ async def predict_absenteeism(nursery_id: str = Query(...)):
 
 @router.get("/detect/burnout")
 @router.get("/predict/worker-burnout")
-async def detect_burnout(nursery_id: str = Query(...)):
+async def detect_burnout(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Detect workers at risk of burnout."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -53,7 +60,8 @@ async def detect_burnout(nursery_id: str = Query(...)):
 
 
 @router.get("/analyze/workload")
-async def analyze_workload(nursery_id: str = Query(...), period_days: int = Query(7)):
+async def analyze_workload(ctx: AuthenticatedNurseryRequest = Depends(), period_days: int = Query(7)):
+    nursery_id = ctx.nursery_id
     """Analyze and recommend workload balancing."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -62,7 +70,8 @@ async def analyze_workload(nursery_id: str = Query(...), period_days: int = Quer
 
 
 @router.get("/training-needs")
-async def training_needs(nursery_id: str = Query(...)):
+async def training_needs(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Identify worker training needs."""
     from services.model_service import model_service
     from services.data_service import data_service

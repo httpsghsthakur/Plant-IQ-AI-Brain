@@ -1,5 +1,8 @@
 """PlantIQ AI Brain - API Route: Graft Prediction"""
 from fastapi import APIRouter, Query
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 from pydantic import BaseModel
 from typing import Optional
 import sys
@@ -22,7 +25,8 @@ class GraftRequest(BaseModel):
 
 
 @router.post("/predict/graft-success")
-async def predict_graft_success(request: GraftRequest, nursery_id: str = Query(...)):
+async def predict_graft_success(request: GraftRequest, ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Predict success probability for a planned graft."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -36,7 +40,8 @@ async def predict_graft_success(request: GraftRequest, nursery_id: str = Query(.
 
 
 @router.get("/analyze/graft-workers")
-async def analyze_graft_workers(nursery_id: str = Query(...)):
+async def analyze_graft_workers(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Analyze each worker's grafting performance per method."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -60,7 +65,8 @@ async def optimize_graft_batch(
 
 
 @router.get("/monitor/graft/{graft_id}")
-async def monitor_graft(graft_id: str, nursery_id: str = Query(...)):
+async def monitor_graft(graft_id: str, ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Monitor a specific graft's progress."""
     from services.model_service import model_service
     from services.data_service import data_service

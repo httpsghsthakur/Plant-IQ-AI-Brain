@@ -1,5 +1,8 @@
 """PlantIQ AI Brain - API Route: Yield Forecasting"""
 from fastapi import APIRouter, Query
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 import sys
 from pathlib import Path
 
@@ -9,7 +12,8 @@ router = APIRouter(prefix="/api/ai", tags=["Yield Forecasting"])
 
 
 @router.get("/forecast/production")
-async def forecast_production(nursery_id: str = Query(...), days_ahead: int = Query(90)):
+async def forecast_production(ctx: AuthenticatedNurseryRequest = Depends(), days_ahead: int = Query(90)):
+    nursery_id = ctx.nursery_id
     """Forecast production for the next N days."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -33,7 +37,8 @@ async def forecast_production(nursery_id: str = Query(...), days_ahead: int = Qu
 
 
 @router.get("/forecast/demand-supply")
-async def demand_supply_analysis(nursery_id: str = Query(...), months: int = Query(3)):
+async def demand_supply_analysis(ctx: AuthenticatedNurseryRequest = Depends(), months: int = Query(3)):
+    nursery_id = ctx.nursery_id
     """Analyze demand-supply gap."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -44,7 +49,8 @@ async def demand_supply_analysis(nursery_id: str = Query(...), months: int = Que
 
 
 @router.get("/forecast/quality")
-async def quality_forecast(nursery_id: str = Query(...)):
+async def quality_forecast(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Predict quality grade distribution."""
     from services.model_service import model_service
     from services.data_service import data_service

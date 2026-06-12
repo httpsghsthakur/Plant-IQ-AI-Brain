@@ -1,5 +1,8 @@
 """PlantIQ AI Brain - API Route: Resource Optimization"""
 from fastapi import APIRouter, Query
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 import sys
 from pathlib import Path
 
@@ -9,7 +12,8 @@ router = APIRouter(prefix="/api/ai", tags=["Resource Optimization"])
 
 
 @router.get("/optimize/water")
-async def optimize_water(nursery_id: str = Query(...)):
+async def optimize_water(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Get water usage optimization per zone."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -20,7 +24,8 @@ async def optimize_water(nursery_id: str = Query(...)):
 
 
 @router.get("/optimize/fertilizer")
-async def optimize_fertilizer(nursery_id: str = Query(...)):
+async def optimize_fertilizer(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Get fertilizer plan per zone and plant stage."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -29,7 +34,8 @@ async def optimize_fertilizer(nursery_id: str = Query(...)):
 
 
 @router.get("/predict/inventory")
-async def predict_inventory(nursery_id: str = Query(...)):
+async def predict_inventory(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Predict inventory levels and reorder alerts."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -38,7 +44,8 @@ async def predict_inventory(nursery_id: str = Query(...)):
 
 
 @router.get("/optimize/resources/summary")
-async def resource_summary(nursery_id: str = Query(...)):
+async def resource_summary(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Get overall resource optimization summary."""
     from services.model_service import model_service
     from services.data_service import data_service

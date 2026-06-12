@@ -1,5 +1,8 @@
 """PlantIQ AI Brain - API Route: Recommendations & Reports"""
 from fastapi import APIRouter, Query
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 import sys
 from pathlib import Path
 
@@ -9,7 +12,8 @@ router = APIRouter(prefix="/api/ai", tags=["Recommendations"])
 
 
 @router.get("/reports/daily")
-async def daily_report(nursery_id: str = Query(...)):
+async def daily_report(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Generate comprehensive daily AI advisor report."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -29,7 +33,8 @@ async def daily_report(nursery_id: str = Query(...)):
 
 
 @router.get("/dashboard")
-async def performance_dashboard(nursery_id: str = Query(...)):
+async def performance_dashboard(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Get performance dashboard data."""
     from services.model_service import model_service
     from services.data_service import data_service

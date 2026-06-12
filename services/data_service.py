@@ -27,12 +27,17 @@ class DataService:
         elapsed = datetime.now() - self._cache_timestamp[nursery_id]
         return elapsed > timedelta(minutes=self.CACHE_TTL_MINUTES)
 
-    def load_nursery_data(self, nursery_id: str, force_refresh: bool = False) -> Dict[str, pd.DataFrame]:
+    def load_nursery_data(self, nursery_id: str, force_refresh: bool = False, token: Optional[str] = None) -> Dict[str, pd.DataFrame]:
         """Fetch all operational data from Supabase for a specific nursery and convert to DataFrames."""
         if not force_refresh and not self._should_refresh(nursery_id):
             return self._cache[nursery_id]
 
         supabase = get_supabase()
+        
+        # Apply user's JWT to postgrest client to bypass RLS as the authenticated user
+        if token:
+            supabase.postgrest.auth(token)
+
         db_data = {}
 
         try:
@@ -74,42 +79,7 @@ class DataService:
             # 8. Fetch Inventory
             inv_raw = safe_fetch("inventory")
 
-            # ─── REALISTIC SYNTHETIC INJECTION (FOR DEMOS & EMPTY NURSERIES) ─────
-            if not plants_raw:
-                plants_raw = [
-                    {"id": "mock-plant-1", "plant_varieties": {"name": "Suneel S1 Walnut"}, "zone_id": "zone-k1", "stage": "fruiting", "current_health": "needs_attention", "age_days": 180, "current_height_cm": 150},
-                    {"id": "mock-plant-2", "plant_varieties": {"name": "Suneel S1 Walnut"}, "zone_id": "zone-k2", "stage": "vegetative", "current_health": "healthy", "age_days": 105, "current_height_cm": 65},
-                    {"id": "mock-plant-3", "plant_varieties": {"name": "Kashmir Premium"}, "zone_id": "zone-k1", "stage": "seedling", "current_health": "healthy", "age_days": 30, "current_height_cm": 15}
-                ]
-            if not iot_raw:
-                iot_raw = [
-                    {"timestamp": datetime.now().isoformat(), "zone_id": "zone-k1", "type": "temperature", "value": 24.5},
-                    {"timestamp": datetime.now().isoformat(), "zone_id": "zone-k1", "type": "soil_moisture", "value": 42.0},
-                    {"timestamp": datetime.now().isoformat(), "zone_id": "zone-k1", "type": "humidity", "value": 60.5},
-                    {"timestamp": datetime.now().isoformat(), "zone_id": "zone-k2", "type": "temperature", "value": 25.1},
-                    {"timestamp": datetime.now().isoformat(), "zone_id": "zone-k2", "type": "soil_moisture", "value": 38.0}
-                ]
-            if not disease_raw:
-                disease_raw = [
-                    {"plant_id": "mock-plant-1", "disease_name": "Walnut Blight", "severity": 0.6, "treatment_applied": False, "zone_id": "zone-k1"}
-                ]
-            if not task_raw:
-                task_raw = [
-                    {"id": "t1", "assigned_to": "w1", "status": "pending", "completed_at": None},
-                    {"id": "t2", "assigned_to": "w2", "status": "completed", "completed_at": datetime.now().isoformat()}
-                ]
-            if not att_raw:
-                att_raw = [
-                    {"worker_id": "w1", "workers": {"full_name": "Amit Kumar"}, "date": datetime.now().isoformat(), "work_hours": 9.5, "status": "present"},
-                    {"worker_id": "w2", "workers": {"full_name": "Suresh Sharma"}, "date": datetime.now().isoformat(), "work_hours": 10.5, "status": "present"},
-                    {"worker_id": "w3", "workers": {"full_name": "Rahul Verma"}, "date": datetime.now().isoformat(), "work_hours": 12.0, "status": "present"} # Trigger burnout alerts
-                ]
-            if not sales_raw:
-                sales_raw = [
-                    {"id": "s1", "created_at": (datetime.now() - timedelta(days=2)).isoformat(), "order_items": [{"variety_name": "Suneel S1", "quantity": 50, "unit_price": 400}], "payment_status": "paid", "total_amount": 20000},
-                    {"id": "s2", "created_at": (datetime.now() - timedelta(days=5)).isoformat(), "order_items": [{"variety_name": "Kashmir Premium", "quantity": 10, "unit_price": 500}], "payment_status": "paid", "total_amount": 5000}
-                ]
-            # ─────────────────────────────────────────────────────────────────────
+            # Removed synthetic injection block so empty DB returns empty.
 
             # ─── DATA TRANSFORMATIONS ────────────────────────────────────
             

@@ -1,5 +1,8 @@
 """PlantIQ AI Brain - API Route: Health Check"""
 from fastapi import APIRouter
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 from datetime import datetime
 import sys
 from pathlib import Path

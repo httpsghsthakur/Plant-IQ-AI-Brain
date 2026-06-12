@@ -2,6 +2,9 @@
 PlantIQ AI Brain - API Route: Advisor Chat
 """
 from fastapi import APIRouter, Query, Body, HTTPException
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
 import sys

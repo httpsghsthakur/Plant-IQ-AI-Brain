@@ -1,5 +1,8 @@
 """PlantIQ AI Brain - API Route: Plant Health"""
 from fastapi import APIRouter, Query
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 import sys
 from pathlib import Path
 
@@ -9,7 +12,8 @@ router = APIRouter(prefix="/api/ai", tags=["Plant Health"])
 
 
 @router.get("/analyze/plant/{plant_id}")
-async def analyze_plant_growth(plant_id: str, nursery_id: str = Query(...)):
+async def analyze_plant_growth(plant_id: str, ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Predict growth status for a specific plant."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -20,7 +24,8 @@ async def analyze_plant_growth(plant_id: str, nursery_id: str = Query(...)):
 
 
 @router.get("/predict/disease-risk/{zone_id}")
-async def predict_disease_risk(zone_id: str, nursery_id: str = Query(...)):
+async def predict_disease_risk(zone_id: str, ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Assess disease risk for a zone."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -31,7 +36,8 @@ async def predict_disease_risk(zone_id: str, nursery_id: str = Query(...)):
 
 
 @router.get("/detect/stress/{plant_id}")
-async def detect_plant_stress(plant_id: str, nursery_id: str = Query(...)):
+async def detect_plant_stress(plant_id: str, ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Detect stress conditions for a plant."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -43,7 +49,8 @@ async def detect_plant_stress(plant_id: str, nursery_id: str = Query(...)):
 
 
 @router.get("/predict/mortality/{plant_id}")
-async def predict_mortality(plant_id: str, nursery_id: str = Query(...)):
+async def predict_mortality(plant_id: str, ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Predict survival probability for a plant."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -55,7 +62,8 @@ async def predict_mortality(plant_id: str, nursery_id: str = Query(...)):
 
 
 @router.get("/analyze/zone-health/{zone_id}")
-async def zone_health_summary(zone_id: str, nursery_id: str = Query(...)):
+async def zone_health_summary(zone_id: str, ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Get health summary for a zone."""
     from services.model_service import model_service
     from services.data_service import data_service

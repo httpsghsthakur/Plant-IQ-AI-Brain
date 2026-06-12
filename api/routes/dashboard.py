@@ -1,5 +1,6 @@
 """PlantIQ AI Brain - API Route: Integrated Dashboard"""
-from fastapi import APIRouter, Query
+from api.dependencies import AuthenticatedNurseryRequest
+from fastapi import APIRouter, Query, Depends
 from typing import Dict, Any, List
 import sys
 from pathlib import Path
@@ -30,7 +31,8 @@ def _get_zones_df(data):
 router = APIRouter(prefix="/api/ai", tags=["Dashboard"])
 
 @router.get("/dashboard")
-async def get_dashboard_summary(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_dashboard_summary(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     """
     Aggregates data from all AI models to provide a top-level system health score 
     and mission-critical alerts for the frontend dashboard.
@@ -40,7 +42,7 @@ async def get_dashboard_summary(nursery_id: str = Query(...)) -> Dict[str, Any]:
     
     # 1. Fetch scoped nursery data
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {
             "status": "error",
@@ -112,9 +114,10 @@ async def get_dashboard_summary(nursery_id: str = Query(...)) -> Dict[str, Any]:
     }
 
 @router.get("/command-hero")
-async def get_command_hero(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_command_hero(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         data = {}
 
@@ -160,9 +163,10 @@ async def get_command_hero(nursery_id: str = Query(...)) -> Dict[str, Any]:
         "engines": engines
     }
 @router.get("/digital-twin")
-async def get_digital_twin(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_digital_twin(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error", "zones": []}
         
@@ -230,9 +234,10 @@ async def get_digital_twin(nursery_id: str = Query(...)) -> Dict[str, Any]:
         "zones": result_zones
     }
 @router.get("/disease-intelligence")
-async def get_disease_intelligence(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_disease_intelligence(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
@@ -300,9 +305,10 @@ async def get_disease_intelligence(nursery_id: str = Query(...)) -> Dict[str, An
         "highRiskDiseases": high_risk_diseases[:4] # Top 4 threats
     }
 @router.get("/climate")
-async def get_climate_intelligence(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_climate_intelligence(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
@@ -372,9 +378,10 @@ async def get_climate_intelligence(nursery_id: str = Query(...)) -> Dict[str, An
         "recommendations": recs
     }
 @router.get("/irrigation")
-async def get_irrigation_intelligence(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_irrigation_intelligence(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
@@ -430,15 +437,11 @@ async def get_irrigation_intelligence(nursery_id: str = Query(...)) -> Dict[str,
     # Assuming water costs ₹70 per 1000L
     economic_impact = int((yearly_savings_liters / 1000) * 70)
 
-    # Default UI data if no zones
+    # Do not return dummy data if no zones exist
     if not zones_list:
-        zones_list = [
-            {"name": "Alpha Block", "req": "4,200L", "current": "3,800L", "status": "Deficit"},
-            {"name": "Beta GH", "req": "1,500L", "current": "1,500L", "status": "Optimal"},
-            {"name": "Gamma Bed", "req": "8,000L", "current": "9,200L", "status": "Excess"}
-        ]
-        yearly_savings_str = "1.2M"
-        economic_impact = 85000
+        zones_list = []
+        yearly_savings_str = "0"
+        economic_impact = 0
 
     return {
         "status": "success",
@@ -447,9 +450,10 @@ async def get_irrigation_intelligence(nursery_id: str = Query(...)) -> Dict[str,
         "economicImpact": f"₹{economic_impact:,}"
     }
 @router.get("/anomalies")
-async def get_anomalies(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_anomalies(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
@@ -494,39 +498,57 @@ async def get_anomalies(nursery_id: str = Query(...)) -> Dict[str, Any]:
                 "rec": "Dispatch maintenance for immediate valve inspection."
             })
             
-    # Default UI data if no sensors at all
+    # Do not return dummy data if no anomalies exist
     if not anomalies:
-        anomalies = [
-            { "type": "Sensor Failure", "loc": "Greenhouse C-2", "cause": "Humidity readings flatlined at 0% for 4 hours.", "impact": "Blind Spot", "conf": "100%", "rec": "Replace DHT22 sensor node." }
-        ]
+        anomalies = []
 
     return {
         "status": "success",
         "anomalies": anomalies
     }
 @router.get("/workforce")
-async def get_workforce(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_workforce(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
-    # Mocking workforce data as it's not strictly tied to basic sensors/zones
-    # In a real app this would query a workforce DB
+    # Calculate workforce data from actual database attendance
+    chart_data = []
+    workers = []
+    insight = "No workforce data available."
     
-    chart_data = [
-      { "name": "Week 1", "attendance": 98, "productivity": 95 },
-      { "name": "Week 2", "attendance": 96, "productivity": 92 },
-      { "name": "Week 3", "attendance": 92, "productivity": 85 },
-      { "name": "Week 4", "attendance": 88, "productivity": 78 },
-    ]
-    
-    workers = [
-      { "name": "John Doe", "role": "Field Lead", "eff": "92%", "risk": "Low", "att": "98%", "trend": "+5%" },
-      { "name": "Jane Smith", "role": "Harvester", "eff": "68%", "risk": "High", "att": "85%", "trend": "-12%" },
-    ]
-    
-    insight = "Reallocate 3 workers from Zone A to Zone C to prevent critical harvest delays."
+    att_df = data.get("attendance")
+    if att_df is not None and not att_df.empty:
+        # Group by worker to get stats
+        worker_stats = att_df.groupby("worker_name").agg({
+            "work_hours": "sum",
+            "overtime_hours": "sum"
+        }).reset_index()
+        
+        for _, w in worker_stats.iterrows():
+            name = w["worker_name"]
+            hours = w["work_hours"]
+            overtime = w["overtime_hours"]
+            
+            # Simple heuristic
+            eff = min(100, int((hours / (hours + 1)) * 100)) if hours > 0 else 0
+            risk = "High" if overtime > 10 else ("Medium" if overtime > 5 else "Low")
+            att = "100%" # Since they are in the attendance table
+            
+            workers.append({
+                "name": name,
+                "role": "Worker",
+                "eff": f"{eff}%",
+                "risk": risk,
+                "att": att,
+                "trend": "+0%"
+            })
+            
+        if workers:
+            insight = f"Monitored {len(workers)} workers today. {'Some workers have high burnout risk due to overtime.' if any(w['risk'] == 'High' for w in workers) else 'Workforce allocation is stable.'}"
+
 
     return {
         "status": "success",
@@ -535,9 +557,10 @@ async def get_workforce(nursery_id: str = Query(...)) -> Dict[str, Any]:
         "insight": insight
     }
 @router.get("/financials")
-async def get_financials(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_financials(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
@@ -552,8 +575,8 @@ async def get_financials(nursery_id: str = Query(...)) -> Dict[str, Any]:
     yearly_cost = total_plants * base_cost_per_plant
     
     if total_plants == 0:
-         yearly_rev = 33600000
-         yearly_cost = 14400000
+         yearly_rev = 0
+         yearly_cost = 0
 
     q_rev = yearly_rev / 4
     q_cost = yearly_cost / 4
@@ -577,9 +600,10 @@ async def get_financials(nursery_id: str = Query(...)) -> Dict[str, Any]:
         "costRiskDesc": "Fertilizer prices +22%"
     }
 @router.get("/yield-forecast")
-async def get_yield_forecast(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_yield_forecast(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
@@ -606,7 +630,7 @@ async def get_yield_forecast(nursery_id: str = Query(...)) -> Dict[str, Any]:
         monthly_base = (total_expected_yearly_yield / 12) * (0.8 + 0.4 * seasonality)
         
         if total_plants == 0:
-            monthly_base = 2000 + (1000 * seasonality) # fallback
+            monthly_base = 0
             
         yield_val = int(monthly_base)
         best_val = int(monthly_base * 1.15)
@@ -637,9 +661,10 @@ async def get_yield_forecast(nursery_id: str = Query(...)) -> Dict[str, Any]:
         "insight": "Forecast confidence dropped by 2% due to upcoming unseasonal rainfall predictions in August."
     }
 @router.get("/pricing")
-async def get_pricing(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_pricing(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
@@ -681,20 +706,17 @@ async def get_pricing(nursery_id: str = Query(...)) -> Dict[str, Any]:
             })
             
     if not products:
-        products = [
-            { "name": "Alphonso Mango Sapling", "demand": "High", "compPrice": "₹450", "recPrice": "₹490", "revImpact": "+₹45,000" },
-            { "name": "Chandler Walnut Tree", "demand": "Surging", "compPrice": "₹850", "recPrice": "₹920", "revImpact": "+₹120,000" },
-            { "name": "Rose Bush (Hybrid)", "demand": "Low", "compPrice": "₹120", "recPrice": "₹95", "revImpact": "+₹12,000 (Volume)" },
-        ]
+        products = []
 
     return {
         "status": "success",
         "products": products[:5] # limit to 5
     }
 @router.get("/action-priority")
-async def get_action_priority(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_action_priority(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
@@ -743,22 +765,19 @@ async def get_action_priority(nursery_id: str = Query(...)) -> Dict[str, Any]:
                 "benefit": "₹20,000"
             })
             
-    # Default actions if none found
+    # Do not return dummy actions
     if not actions:
-        actions = [
-            { "task": "Apply Sulfur Fungicide", "loc": "Zone B", "prio": "Critical", "impact": "Prevent 45% crop loss", "deadline": "Today, 4:00 PM", "cost": "₹4,500", "benefit": "₹180,000" },
-            { "task": "Reduce Fertilizer Dosage", "loc": "Gamma Bed", "prio": "High", "impact": "Stop nutrient burn", "deadline": "Tomorrow, 8:00 AM", "cost": "₹0", "benefit": "₹24,000" },
-            { "task": "Allocate Additional Labor", "loc": "Harvest Block", "prio": "Medium", "impact": "Clear harvest backlog", "deadline": "In 2 Days", "cost": "₹3,200", "benefit": "₹15,000" }
-        ]
+        actions = []
 
     return {
         "status": "success",
         "actions": actions[:4]
     }
 @router.get("/executive-insights")
-async def get_executive_insights(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_executive_insights(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         
@@ -802,9 +821,10 @@ async def get_executive_insights(nursery_id: str = Query(...)) -> Dict[str, Any]
         "opportunities": opportunities
     }
 @router.get("/model-observability")
-async def get_model_observability(nursery_id: str = Query(...)) -> Dict[str, Any]:
+async def get_model_observability(ctx: AuthenticatedNurseryRequest = Depends()) -> Dict[str, Any]:
+    nursery_id = ctx.nursery_id
     try:
-        data = data_service.load_nursery_data(nursery_id)
+        data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     except Exception as e:
         return {"status": "error"}
         

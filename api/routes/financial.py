@@ -1,5 +1,8 @@
 """PlantIQ AI Brain - API Route: Financial Analytics"""
 from fastapi import APIRouter, Query
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 import sys
 from pathlib import Path
 
@@ -9,7 +12,8 @@ router = APIRouter(prefix="/api/ai", tags=["Financial Analytics"])
 
 
 @router.get("/analyze/financials")
-async def profit_loss_report(nursery_id: str = Query(...), months: int = Query(3)):
+async def profit_loss_report(ctx: AuthenticatedNurseryRequest = Depends(), months: int = Query(3)):
+    nursery_id = ctx.nursery_id
     """Generate Profit & Loss report."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -20,7 +24,8 @@ async def profit_loss_report(nursery_id: str = Query(...), months: int = Query(3
 
 
 @router.get("/forecast/cashflow")
-async def cashflow_forecast(nursery_id: str = Query(...), months_ahead: int = Query(3)):
+async def cashflow_forecast(ctx: AuthenticatedNurseryRequest = Depends(), months_ahead: int = Query(3)):
+    nursery_id = ctx.nursery_id
     """Forecast cash flow."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -31,7 +36,8 @@ async def cashflow_forecast(nursery_id: str = Query(...), months_ahead: int = Qu
 
 
 @router.get("/optimize/costs")
-async def optimize_costs(nursery_id: str = Query(...)):
+async def optimize_costs(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Identify cost optimization opportunities."""
     from services.model_service import model_service
     from services.data_service import data_service
@@ -40,7 +46,8 @@ async def optimize_costs(nursery_id: str = Query(...)):
 
 
 @router.get("/recommend/pricing")
-async def recommend_pricing(nursery_id: str = Query(...)):
+async def recommend_pricing(ctx: AuthenticatedNurseryRequest = Depends()):
+    nursery_id = ctx.nursery_id
     """Generate dynamic pricing recommendations."""
     from services.model_service import model_service
     from services.data_service import data_service

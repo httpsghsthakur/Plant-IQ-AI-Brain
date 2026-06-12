@@ -3,6 +3,9 @@ import os
 import qrcode
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Request, Body
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 

@@ -1,4 +1,7 @@
 from fastapi import APIRouter, File, UploadFile, HTTPException, Query
+from api.dependencies import AuthenticatedNurseryRequest, get_user, CurrentUser, require_permission, auth_rate_limit, chat_rate_limit, upload_rate_limit
+from fastapi import Depends
+
 from typing import Dict, Any, Optional
 from models.disease_vision.inference import vision_service
 

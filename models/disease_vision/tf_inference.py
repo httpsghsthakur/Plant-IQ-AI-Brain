@@ -196,20 +196,33 @@ class TFDiseaseVisionService:
 
         results = []
         for idx in sorted_indices:
-            class_name = self.class_names[idx] if idx < len(self.class_names) else f"class_{idx}"
+            raw_name = self.class_names[idx] if idx < len(self.class_names) else f"class_{idx}"
+            
+            # Format nicely: "Apple___Apple_scab" -> "Apple Apple scab"
+            if "___" in raw_name:
+                crop, disease = raw_name.split("___", 1)
+                if disease.lower() == "healthy":
+                    formatted_name = f"Healthy {crop}"
+                else:
+                    formatted_name = f"{crop} {disease.replace('_', ' ')}"
+            else:
+                formatted_name = raw_name.replace("_", " ")
+
             results.append({
-                "disease": class_name,
+                "disease": formatted_name,
                 "probability": round(float(probabilities[idx]), 4),
+                "raw_disease": raw_name
             })
 
         primary = results[0]
         primary_name = primary["disease"]
+        raw_primary = primary["raw_disease"]
 
         # Extract crop name
-        crop_name = primary_name.split("___")[0] if "___" in primary_name else primary_name.split("_")[0]
+        crop_name = raw_primary.split("___")[0] if "___" in raw_primary else raw_primary.split("_")[0]
 
         # Get treatment
-        treatment = self._find_treatment(primary_name)
+        treatment = self._find_treatment(raw_primary)
 
         # Determine if healthy
         is_healthy = "healthy" in primary_name.lower()

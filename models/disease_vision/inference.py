@@ -116,25 +116,19 @@ class DiseaseVisionServiceNumPy:
             return {
                 "primary_diagnosis": primary_diagnosis["disease"],
                 "confidence_score": primary_diagnosis["probability"],
+                "crop_type": "Walnut",
                 "treatment_recommendation": DISEASE_TREATMENTS.get(primary_diagnosis["disease"], "No specific treatment available."),
                 "all_probabilities": results,
                 "note": "FALLBACK MODE (Pure NumPy Colorimetric Heuristic)"
             }
         except Exception as e:
-            # Fallback to mock data if image reading fails
             return {
-                "primary_diagnosis": "Walnut Blight",
-                "confidence_score": 0.88,
-                "treatment_recommendation": DISEASE_TREATMENTS["Walnut Blight"],
-                "all_probabilities": [
-                    {"disease": "Walnut Blight", "probability": 0.88},
-                    {"disease": "Healthy", "probability": 0.05},
-                    {"disease": "Crown Rot", "probability": 0.03},
-                    {"disease": "Anthracnose", "probability": 0.02},
-                    {"disease": "Powdery Mildew", "probability": 0.01},
-                    {"disease": "Thousand Cankers Disease", "probability": 0.01}
-                ],
-                "note": f"MOCK MODE (Fallback triggered: {str(e)})"
+                "primary_diagnosis": "Analysis Error",
+                "confidence_score": 0.0,
+                "crop_type": "Unknown",
+                "treatment_recommendation": f"Image processing failed: {str(e)}. Please try a different image.",
+                "all_probabilities": [],
+                "note": f"ERROR: {str(e)}"
             }
 
 
@@ -172,19 +166,7 @@ class UnifiedVisionService:
             self._fallback_service = DiseaseVisionServiceNumPy()
 
     def predict(self, file_bytes: bytes, nursery_id: str = None) -> dict:
-        """Route prediction to the best available model, respecting nursery-specific needs."""
-        is_walnut_nursery = False
-        if nursery_id:
-            nursery_lower = str(nursery_id).lower()
-            if "walnut" in nursery_lower or "green-valley" in nursery_lower:
-                is_walnut_nursery = True
-
-        # If it's a Walnut nursery, bypass the general TF model (which has no walnut classes)
-        # and route directly to the walnut-specific colorimetric fallback.
-        if is_walnut_nursery:
-            self._init_fallback()
-            return self._fallback_service.predict(file_bytes)
-
+        """Route prediction to the best available model."""
         self._init_tf()
         if self._use_tf:
             return self._tf_service.predict(file_bytes)

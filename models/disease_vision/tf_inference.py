@@ -168,6 +168,57 @@ class TFDiseaseVisionService:
 
         return "Consult a plant pathologist for specific treatment recommendations."
 
+    def get_gradcam_bounding_box(self, input_tensor: np.ndarray, class_index: int) -> dict:
+        """Generate a bounding box using Grad-CAM."""
+        try:
+            if not hasattr(self, 'gradcam_model'):
+                last_conv_layer = self.model.get_layer('top_activation')
+                self.gradcam_model = tf.keras.models.Model(
+                    [self.model.inputs],
+                    [last_conv_layer.output, self.model.output]
+                )
+            
+            with tf.GradientTape() as tape:
+                conv_outputs, predictions = self.gradcam_model(input_tensor)
+                loss = predictions[:, class_index]
+            
+            grads = tape.gradient(loss, conv_outputs)
+            pooled_grads = tf.reduce_mean(grads, axis=(0, 1, 2))
+            
+            conv_outputs = conv_outputs[0]
+            heatmap = conv_outputs @ pooled_grads[..., tf.newaxis]
+            heatmap = tf.squeeze(heatmap)
+            
+            heatmap = tf.maximum(heatmap, 0)
+            max_val = tf.math.reduce_max(heatmap)
+            if max_val == 0:
+                return {"top": "25%", "left": "25%", "width": "50%", "height": "50%"}
+            
+            heatmap = heatmap / max_val
+            heatmap = heatmap.numpy()
+            
+            threshold = 0.5
+            y_indices, x_indices = np.where(heatmap > threshold)
+            
+            if len(y_indices) == 0 or len(x_indices) == 0:
+                return {"top": "25%", "left": "25%", "width": "50%", "height": "50%"}
+            
+            hm_height, hm_width = heatmap.shape
+            top = float(np.min(y_indices)) / hm_height
+            bottom = float(np.max(y_indices) + 1) / hm_height
+            left = float(np.min(x_indices)) / hm_width
+            right = float(np.max(x_indices) + 1) / hm_width
+            
+            return {
+                "top": f"{top * 100:.1f}%",
+                "left": f"{left * 100:.1f}%",
+                "width": f"{(right - left) * 100:.1f}%",
+                "height": f"{(bottom - top) * 100:.1f}%"
+            }
+        except Exception as e:
+            print(f"[ERROR] Grad-CAM failed: {e}")
+            return {"top": "25%", "left": "25%", "width": "50%", "height": "50%"}
+
     def predict(self, file_bytes: bytes) -> dict:
         """
         Run inference and return structured predictions.
@@ -227,6 +278,9 @@ class TFDiseaseVisionService:
         # Determine if healthy
         is_healthy = "healthy" in primary_name.lower()
 
+        # Generate Grad-CAM bounding box
+        bbox = self.get_gradcam_bounding_box(input_tensor, sorted_indices[0])
+
         return {
             "primary_diagnosis": primary_name,
             "confidence_score": primary["probability"],
@@ -234,6 +288,7 @@ class TFDiseaseVisionService:
             "is_healthy": is_healthy,
             "treatment_recommendation": treatment,
             "all_probabilities": results[:10],  # Top 10 predictions
+            "bounding_box": bbox,
             "model": "EfficientNetB0 (TensorFlow)",
             "num_classes": len(self.class_names),
         }

@@ -1,8 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { MessageCircle, X, Send, Leaf, Loader2 } from 'lucide-react';
-import axios from 'axios';
-
-const SMARTFARM_CHATBOT_URL = 'https://smartfarm-chatbot.onrender.com';
+import { sendChatQuery } from '../services/aiBrainApi';
 
 const AdvisorChat = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -13,7 +11,6 @@ const AdvisorChat = () => {
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
-  const [sessionId] = useState(() => `session_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -36,31 +33,27 @@ const AdvisorChat = () => {
     setIsLoading(true);
 
     try {
-      const response = await axios.post(
-        `${SMARTFARM_CHATBOT_URL}/chat`,
-        { message: userMessage, session_id: sessionId },
-        { timeout: 30000 }
-      );
+      const data = await sendChatQuery(userMessage);
 
       let aiText = '';
-      if (typeof response.data === 'string') {
-        aiText = response.data;
-      } else if (response.data?.response) {
-        aiText = typeof response.data.response === 'string'
-          ? response.data.response
-          : response.data.response?.answer || response.data.response?.message || JSON.stringify(response.data.response);
-      } else if (response.data?.answer) {
-        aiText = response.data.answer;
-      } else if (response.data?.message) {
-        aiText = response.data.message;
+      if (typeof data === 'string') {
+        aiText = data;
+      } else if (data?.response) {
+        aiText = typeof data.response === 'string'
+          ? data.response
+          : data.response?.answer || data.response?.message || JSON.stringify(data.response);
+      } else if (data?.answer) {
+        aiText = data.answer;
+      } else if (data?.message) {
+        aiText = data.message;
       } else {
-        aiText = JSON.stringify(response.data);
+        aiText = JSON.stringify(data);
       }
-      
+
       setMessages(prev => [...prev, { role: 'ai', text: aiText }]);
     } catch (error) {
       console.error("Chat error:", error);
-      const errorMsg = error?.response?.data?.message || "I'm having trouble connecting to the brain. Please check your connection.";
+      const errorMsg = error?.response?.data?.detail || error?.response?.data?.message || "I'm having trouble connecting to PlantIQ AI Brain. Please check your connection.";
       setMessages(prev => [...prev, { role: 'ai', text: `⚠️ ${errorMsg}` }]);
     } finally {
       setIsLoading(false);
@@ -94,7 +87,7 @@ const AdvisorChat = () => {
                 <h3 className="font-bold text-sm leading-tight">PlantIQ Advisor</h3>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <div className="w-1.5 h-1.5 bg-green-300 rounded-full animate-pulse"></div>
-                  <p className="text-[10px] uppercase font-bold text-green-100 tracking-wider">SmartFarm API Live</p>
+                  <p className="text-[10px] uppercase font-bold text-green-100 tracking-wider">PlantIQ AI Live</p>
                 </div>
               </div>
             </div>
@@ -148,7 +141,7 @@ const AdvisorChat = () => {
               </button>
             </div>
             <p className="text-[10px] text-gray-400 mt-2 text-center uppercase tracking-widest font-bold">
-              Powered by SmartFarm AI
+              Powered by PlantIQ AI Brain
             </p>
           </div>
         </div>

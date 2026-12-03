@@ -1,7 +1,10 @@
 import axios from 'axios';
 
-// The AI Brain is the hub for all Machine Learning insights
-const AI_BRAIN_URL = 'https://plant-iq-ai-brain.onrender.com/api';
+// The AI Brain is the hub for all local PlantIQ Machine Learning insights
+const AI_BRAIN_URL =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) ||
+  (typeof process !== 'undefined' && process.env?.REACT_APP_API_URL) ||
+  'http://localhost:8000/api';
 
 const aiBrainApi = axios.create({
   baseURL: AI_BRAIN_URL,

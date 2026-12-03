@@ -126,27 +126,22 @@ def train_all():
     print("  [V] Recommendation Engine initialized with all 8 models")
     metrics["recommendation_engine"] = {"status": "initialized"}
 
-    # ─── Model 10: Disease Vision (CNN) ──────────────────────────────
+    # ─── Model 10: Disease Vision (Local TensorFlow CNN) ────────────
     print("\n" + "─" * 50)
-    print("Model 10: Disease Vision (CNN)")
-    from training.import_dataset import download_dataset, organize_dataset
-    from training.train_vision import train_model as train_vision
-    
-    try:
-        download_dataset()
-        organize_dataset()
-        
-        disease_data_dir = config.DATA_DIR / "diseases"
-        if disease_data_dir.exists():
-            # Run for a small number of epochs in this master script
-            vision_metrics = train_vision(str(disease_data_dir), num_epochs=3)
-            metrics["disease_vision"] = {"status": "trained", "epochs": 3}
-        else:
-            print("  [!] Disease data not found, skipping vision training")
-            metrics["disease_vision"] = {"status": "skipped", "reason": "no_data"}
-    except Exception as e:
-        print(f"  [ERROR] Disease vision training failed: {e}")
-        metrics["disease_vision"] = {"status": "failed", "error": str(e)}
+    print("Model 10: Disease Vision (Local From-Scratch TensorFlow CNN)")
+    import os
+    vision_data_dir = os.getenv("PLANTIQ_VISION_DATA_DIR", "").strip()
+    if vision_data_dir and Path(vision_data_dir).is_dir():
+        try:
+            from training.train_tf_cnn import train as train_local_tf_cnn
+            vision_metrics = train_local_tf_cnn(data_dir=vision_data_dir, epochs_phase1=3, epochs_phase2=0)
+            metrics["disease_vision"] = {"status": "trained", **vision_metrics}
+        except Exception as e:
+            print(f"  [ERROR] Disease vision training failed: {e}")
+            metrics["disease_vision"] = {"status": "failed", "error": str(e)}
+    else:
+        print("  [!] Set PLANTIQ_VISION_DATA_DIR to a local train/val image folder to train the vision bundle")
+        metrics["disease_vision"] = {"status": "skipped", "reason": "no_local_dataset"}
 
     # ─── Summary ────────────────────────────────────────────────────
     elapsed = time.time() - start_time

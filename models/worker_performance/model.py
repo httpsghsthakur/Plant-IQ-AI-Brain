@@ -6,8 +6,10 @@ import numpy as np
 import pandas as pd
 import joblib
 from pathlib import Path
-from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier, VotingClassifier
+from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
+from xgboost import XGBClassifier
 from typing import Dict, List
 import sys
 
@@ -57,14 +59,65 @@ class WorkerPerformanceModel:
         X_burnout = np.array(burnout_features)
         y_burnout = np.array(burnout_labels)
 
-        if len(X_burnout) > 5:
-            X_scaled = self.scaler.fit_transform(X_burnout)
-            self.burnout_classifier = RandomForestClassifier(
-                n_estimators=50, max_depth=5, random_state=config.RANDOM_STATE,
-                class_weight="balanced"
+        def _build_worker_classifier():
+            return VotingClassifier(
+                estimators=[
+                    (
+                        "xgb",
+                        XGBClassifier(
+                            n_estimators=max(config.N_ESTIMATORS, 200),
+                            max_depth=5,
+                            learning_rate=0.05,
+                            subsample=0.85,
+                            eval_metric="logloss",
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                    (
+                        "rf",
+                        RandomForestClassifier(
+                            n_estimators=max(config.N_ESTIMATORS, 200),
+                            max_depth=8,
+                            class_weight="balanced",
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                    (
+                        "gb",
+                        GradientBoostingClassifier(
+                            n_estimators=max(config.N_ESTIMATORS, 150),
+                            max_depth=4,
+                            learning_rate=0.05,
+                            random_state=config.RANDOM_STATE,
+                        ),
+                    ),
+                ],
+                voting="soft",
+                weights=[2.0, 1.5, 1.0],
             )
-            self.burnout_classifier.fit(X_scaled, y_burnout)
-            burnout_accuracy = self.burnout_classifier.score(X_scaled, y_burnout)
+
+        if len(X_burnout) > 5:
+            if len(X_burnout) >= 15 and len(np.unique(y_burnout)) >= 2:
+                strat = y_burnout if np.min(np.bincount(y_burnout.astype(int))) >= 2 else None
+                Xb_tr, Xb_val, yb_tr, yb_val = train_test_split(
+                    X_burnout, y_burnout, test_size=0.2, random_state=config.RANDOM_STATE, stratify=strat
+                )
+            else:
+                Xb_tr, Xb_val, yb_tr, yb_val = X_burnout, X_burnout, y_burnout, y_burnout
+
+            Xb_tr_scaled = self.scaler.fit_transform(Xb_tr)
+            Xb_val_scaled = self.scaler.transform(Xb_val)
+
+            if len(np.unique(yb_tr)) >= 2:
+                self.burnout_classifier = _build_worker_classifier()
+            else:
+                self.burnout_classifier = RandomForestClassifier(
+                    n_estimators=100, max_depth=5, random_state=config.RANDOM_STATE, class_weight="balanced"
+                )
+            self.burnout_classifier.fit(Xb_tr_scaled, yb_tr)
+            burnout_accuracy = self.burnout_classifier.score(Xb_val_scaled, yb_val)
         else:
             burnout_accuracy = 0
 
@@ -91,11 +144,22 @@ class WorkerPerformanceModel:
         y_absence = np.array(absence_labels)
 
         if len(X_absence) > 20:
-            self.absence_predictor = GradientBoostingClassifier(
-                n_estimators=50, max_depth=4, random_state=config.RANDOM_STATE,
-            )
-            self.absence_predictor.fit(X_absence, y_absence)
-            absence_accuracy = self.absence_predictor.score(X_absence, y_absence)
+            if len(np.unique(y_absence)) >= 2:
+                strat = y_absence if np.min(np.bincount(y_absence.astype(int))) >= 2 else None
+                Xa_tr, Xa_val, ya_tr, ya_val = train_test_split(
+                    X_absence, y_absence, test_size=0.2, random_state=config.RANDOM_STATE, stratify=strat
+                )
+            else:
+                Xa_tr, Xa_val, ya_tr, ya_val = X_absence, X_absence, y_absence, y_absence
+
+            if len(np.unique(ya_tr)) >= 2:
+                self.absence_predictor = _build_worker_classifier()
+            else:
+                self.absence_predictor = GradientBoostingClassifier(
+                    n_estimators=50, max_depth=4, random_state=config.RANDOM_STATE,
+                )
+            self.absence_predictor.fit(Xa_tr, ya_tr)
+            absence_accuracy = self.absence_predictor.score(Xa_val, ya_val)
         else:
             absence_accuracy = 0
 

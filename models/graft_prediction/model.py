@@ -6,8 +6,15 @@ import numpy as np
 import pandas as pd
 import joblib
 from pathlib import Path
-from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.ensemble import (
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+    VotingClassifier,
+)
+from sklearn.model_selection import train_test_split
+from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
+from xgboost import XGBClassifier
 from typing import Dict, List
 import sys
 
@@ -43,33 +50,102 @@ class GraftPredictionModel:
             self.is_trained = True
             return {"status": "rule_based", "reason": "insufficient_data"}
 
-        X_scaled = self.scaler.fit_transform(X)
+        if len(X) >= 10:
+            stratify = y if len(np.unique(y)) >= 2 and np.min(np.bincount(y.astype(int))) >= 2 else None
+            X_train, X_val, y_train, y_val = train_test_split(
+                X, y, test_size=0.2, random_state=config.RANDOM_STATE, stratify=stratify
+            )
+        else:
+            X_train, X_val, y_train, y_val = X, X, y, y
 
-        self.success_predictor = GradientBoostingClassifier(
-            n_estimators=config.N_ESTIMATORS,
-            max_depth=config.MAX_DEPTH,
-            random_state=config.RANDOM_STATE,
-        )
-        self.success_predictor.fit(X_scaled, y)
-        accuracy = self.success_predictor.score(X_scaled, y)
+        X_train_scaled = self.scaler.fit_transform(X_train)
+        X_val_scaled = self.scaler.transform(X_val)
 
-        # Feature importance
+        if len(np.unique(y_train)) >= 2:
+            self.success_predictor = VotingClassifier(
+                estimators=[
+                    (
+                        "xgb",
+                        XGBClassifier(
+                            n_estimators=max(config.N_ESTIMATORS, 300),
+                            max_depth=max(config.MAX_DEPTH, 6),
+                            learning_rate=0.05,
+                            subsample=0.85,
+                            colsample_bytree=0.85,
+                            eval_metric="logloss",
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                    (
+                        "hgb",
+                        HistGradientBoostingClassifier(
+                            max_iter=max(config.N_ESTIMATORS, 300),
+                            max_depth=max(config.MAX_DEPTH, 6),
+                            learning_rate=0.05,
+                            random_state=config.RANDOM_STATE,
+                        ),
+                    ),
+                    (
+                        "rf",
+                        RandomForestClassifier(
+                            n_estimators=max(config.N_ESTIMATORS, 250),
+                            max_depth=12,
+                            class_weight="balanced",
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                    (
+                        "mlp",
+                        MLPClassifier(
+                            hidden_layer_sizes=(128, 64),
+                            max_iter=400,
+                            early_stopping=len(X_train_scaled) >= 20,
+                            random_state=config.RANDOM_STATE,
+                        ),
+                    ),
+                ],
+                voting="soft",
+                weights=[2.0, 1.5, 1.0, 0.75],
+            )
+        else:
+            self.success_predictor = RandomForestClassifier(
+                n_estimators=config.N_ESTIMATORS,
+                max_depth=config.MAX_DEPTH,
+                random_state=config.RANDOM_STATE,
+            )
+
+        self.success_predictor.fit(X_train_scaled, y_train)
+        accuracy = self.success_predictor.score(X_val_scaled, y_val)
+
+        # Feature importance aggregated across tree-based ensemble members
         feature_names = [
             "rootstock_age", "scion_freshness", "temperature", "humidity",
             "callus_formation", "cambium_alignment", "morning", "afternoon",
             "age_optimal", "scion_fresh", "temp_optimal", "humidity_optimal",
             "worker_success_rate", "worker_total_grafts", "worker_skill_trend",
         ]
-        importances = self.success_predictor.feature_importances_
+        if hasattr(self.success_predictor, "named_estimators_"):
+            imp_arrays = [
+                est.feature_importances_
+                for est in self.success_predictor.named_estimators_.values()
+                if hasattr(est, "feature_importances_")
+            ]
+            importances = np.mean(imp_arrays, axis=0) if imp_arrays else np.zeros(len(feature_names))
+        else:
+            importances = getattr(self.success_predictor, "feature_importances_", np.zeros(len(feature_names)))
+
         top_features = sorted(zip(feature_names, importances), key=lambda x: x[1], reverse=True)[:5]
 
         self.is_trained = True
         self._save_models()
 
         metrics = {
-            "accuracy": round(accuracy, 4),
-            "training_samples": len(X),
-            "positive_rate": round(y.mean(), 4),
+            "accuracy": round(float(accuracy), 4),
+            "training_samples": len(X_train),
+            "validation_samples": len(X_val),
+            "positive_rate": round(float(y.mean()), 4),
             "top_features": {name: round(float(imp), 4) for name, imp in top_features},
         }
         print(f"  [OK] Graft Prediction Model trained: accuracy={accuracy:.3f}, samples={len(X)}")

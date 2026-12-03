@@ -106,3 +106,17 @@ class VisionRouteTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.json()["status"], "abstained")
                 predictor.assert_called_once()
+
+
+class VisionArchitectureTests(unittest.TestCase):
+    def test_from_scratch_backbones_scale_to_millions_of_parameters(self):
+        from models.disease_vision.tf_cnn_model import create_model
+
+        v2s, _ = create_model(num_classes=6, backbone="EfficientNetV2S")
+        self.assertGreater(v2s.count_params(), 20_000_000)
+
+        b0, _ = create_model(num_classes=6, backbone="EfficientNetB0")
+        self.assertGreater(b0.count_params(), 4_000_000)
+
+        with self.assertRaises(ValueError):
+            create_model(num_classes=6, backbone="UnsupportedBackbone")

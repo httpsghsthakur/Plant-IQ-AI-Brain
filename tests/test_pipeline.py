@@ -437,3 +437,133 @@ class EndToEndApiPipelineTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res.status_code, 200)
             mock_audit.assert_awaited_once()
             self.assertIn("ip_address", mock_audit.await_args.kwargs)
+
+
+class EnsembleModelTrainingTests(unittest.TestCase):
+    def test_tabular_ensembles_train_and_validate_cleanly(self):
+        import tempfile
+        from pathlib import Path
+        import numpy as np
+        import pandas as pd
+        from models.environmental.model import EnvironmentalModel
+        from models.plant_health.model import PlantHealthModel
+        from models.graft_prediction.model import GraftPredictionModel
+        from models.worker_performance.model import WorkerPerformanceModel
+
+        rng = np.random.default_rng(42)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+
+            # 1. EnvironmentalModel
+            dates = pd.date_range("2026-01-01", periods=30 * 24, freq="h")
+            sensor_df = pd.DataFrame({
+                "zone_id": ["Z1"] * len(dates),
+                "timestamp": dates,
+                "temperature": 22.0 + 4.0 * np.sin(np.arange(len(dates)) / 12.0) + rng.normal(0, 0.5, len(dates)),
+                "humidity": 65.0 + rng.normal(0, 5.0, len(dates)),
+                "soil_moisture": 50.0 + rng.normal(0, 4.0, len(dates)),
+                "light_intensity": 500.0 + rng.normal(0, 50.0, len(dates)),
+                "soil_ph": 6.5 + rng.normal(0, 0.2, len(dates)),
+                "rainfall_mm": rng.uniform(0.0, 2.0, len(dates)),
+                "wind_speed_kmh": rng.uniform(2.0, 12.0, len(dates)),
+            })
+            env_model = EnvironmentalModel()
+            env_model.model_path = tmp_path / "env"
+            env_metrics = env_model.train(sensor_df)
+            self.assertTrue(env_model.is_trained)
+            self.assertIn("temp_predictor_mae", env_metrics)
+            self.assertGreater(env_metrics["validation_samples"], 0)
+
+            # 2. PlantHealthModel
+            n_plants = 40
+            plant_ids = [f"P{i}" for i in range(n_plants)]
+            current_h = rng.uniform(20.0, 120.0, n_plants)
+            expected_h = current_h + rng.uniform(-5.0, 5.0, n_plants)
+            plant_df = pd.DataFrame({
+                "plant_id": plant_ids,
+                "variety": rng.choice(["Chandler", "Kashmiri Walnut"], n_plants),
+                "stage": rng.choice(["seedling", "grafted"], n_plants),
+                "age_days": rng.integers(30, 300, n_plants),
+                "current_height_cm": current_h,
+                "expected_height_cm": expected_h,
+                "height_deviation_pct": ((current_h - expected_h) / np.maximum(expected_h, 1.0)) * 100.0,
+                "health_status": rng.choice(["healthy", "at_risk", "critical"], n_plants, p=[0.7, 0.2, 0.1]),
+                "is_grafted": rng.choice([True, False], n_plants),
+                "graft_success": rng.choice([True, False], n_plants),
+            })
+            growth_rows = []
+            for pid in plant_ids:
+                for week in range(4):
+                    growth_rows.append({
+                        "plant_id": pid,
+                        "measurement_date": pd.Timestamp("2026-01-01") + pd.Timedelta(days=7 * week),
+                        "weekly_growth_cm": float(rng.uniform(1.0, 5.0)),
+                        "health_score": float(rng.uniform(60.0, 95.0)),
+                        "stress_indicators": "none" if rng.random() > 0.2 else "heat",
+                        "disease_detected": None if rng.random() > 0.15 else "Walnut Blight",
+                    })
+            growth_df = pd.DataFrame(growth_rows)
+            disease_df = pd.DataFrame({
+                "plant_id": plant_ids[:10],
+                "severity": rng.choice(["mild", "moderate", "severe"], 10),
+                "treatment_applied": [True] * 5 + [False] * 5,
+                "treatment_success": [True] * 4 + [False] * 6,
+                "disease_name": ["Walnut Blight"] * 10,
+            })
+            health_model = PlantHealthModel()
+            health_model.model_path = tmp_path / "health"
+            health_metrics = health_model.train(plant_df, growth_df, disease_df)
+            self.assertTrue(health_model.is_trained)
+            self.assertIn("growth_predictor_mae", health_metrics)
+
+            # 3. GraftPredictionModel
+            n_grafts = 60
+            graft_df = pd.DataFrame({
+                "graft_id": [f"G{i}" for i in range(n_grafts)],
+                "worker_id": rng.choice(["W1", "W2", "W3"], n_grafts),
+                "method": rng.choice(["cleft", "whip_tongue"], n_grafts),
+                "variety": rng.choice(["Chandler", "Kashmiri Walnut"], n_grafts),
+                "rootstock_age_days": rng.integers(120, 360, n_grafts),
+                "scion_freshness_days": rng.uniform(0.5, 4.0, n_grafts),
+                "temperature_at_graft": rng.uniform(18.0, 30.0, n_grafts),
+                "humidity_at_graft": rng.uniform(50.0, 85.0, n_grafts),
+                "callus_formation_pct": rng.uniform(50.0, 99.0, n_grafts),
+                "cambium_alignment_pct": rng.uniform(55.0, 99.0, n_grafts),
+                "time_of_day": rng.choice(["morning", "afternoon", "evening"], n_grafts),
+                "success": rng.integers(0, 2, n_grafts),
+            })
+            graft_model = GraftPredictionModel()
+            graft_model.model_path = tmp_path / "graft"
+            graft_metrics = graft_model.train(graft_df)
+            self.assertTrue(graft_model.is_trained)
+            self.assertIn("top_features", graft_metrics)
+
+            # 4. WorkerPerformanceModel
+            w_dates = pd.date_range("2026-01-01", periods=15, freq="D")
+            att_rows = []
+            task_rows = []
+            for wid in [f"W{i}" for i in range(1, 9)]:
+                for d in w_dates:
+                    att_rows.append({
+                        "worker_id": wid,
+                        "worker_name": f"Worker {wid}",
+                        "date": d,
+                        "status": rng.choice(["present", "present", "present", "absent"]),
+                        "work_hours": float(rng.uniform(6.0, 10.0)),
+                        "overtime_hours": float(rng.uniform(0.0, 2.5)),
+                        "late_minutes": int(rng.integers(0, 20)),
+                    })
+                    task_rows.append({
+                        "worker_id": wid,
+                        "date": d,
+                        "task_type": "grafting",
+                        "status": "completed" if rng.random() > 0.1 else "pending",
+                        "quality_score": float(rng.uniform(70.0, 99.0)),
+                        "actual_minutes": float(rng.uniform(30.0, 90.0)),
+                        "estimated_minutes": 60.0,
+                    })
+            worker_model = WorkerPerformanceModel()
+            worker_model.model_path = tmp_path / "worker"
+            worker_metrics = worker_model.train(pd.DataFrame(att_rows), pd.DataFrame(task_rows))
+            self.assertTrue(worker_model.is_trained)
+            self.assertGreater(worker_metrics["workers_analyzed"], 0)

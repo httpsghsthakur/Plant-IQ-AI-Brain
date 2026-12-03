@@ -6,8 +6,18 @@ import numpy as np
 import pandas as pd
 import joblib
 from pathlib import Path
-from sklearn.ensemble import GradientBoostingRegressor, RandomForestClassifier
+from sklearn.ensemble import (
+    ExtraTreesRegressor,
+    HistGradientBoostingRegressor,
+    RandomForestClassifier,
+    VotingClassifier,
+    VotingRegressor,
+)
+from sklearn.metrics import mean_absolute_error
+from sklearn.model_selection import train_test_split
+from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
+from xgboost import XGBClassifier, XGBRegressor
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import sys
@@ -75,44 +85,141 @@ class EnvironmentalModel:
         # Risk classification target
         y_risk = (daily["heat_stress_hours"] > 3).astype(int).values
 
-        # Scale features
-        X_scaled = self.scaler.fit_transform(X)
+        # Split before scaling to prevent data leakage; guard small datasets
+        if len(X) >= 10:
+            (
+                X_train,
+                X_val,
+                y_temp_train,
+                y_temp_val,
+                y_moist_train,
+                y_moist_val,
+                y_risk_train,
+                y_risk_val,
+            ) = train_test_split(
+                X, y_temp, y_moisture, y_risk,
+                test_size=0.2,
+                random_state=config.RANDOM_STATE,
+            )
+        else:
+            X_train, X_val = X, X
+            y_temp_train, y_temp_val = y_temp, y_temp
+            y_moist_train, y_moist_val = y_moisture, y_moisture
+            y_risk_train, y_risk_val = y_risk, y_risk
 
-        # Train temperature predictor
-        self.temp_predictor = GradientBoostingRegressor(
-            n_estimators=config.N_ESTIMATORS,
-            max_depth=config.MAX_DEPTH,
-            random_state=config.RANDOM_STATE,
-        )
-        self.temp_predictor.fit(X_scaled, y_temp)
-        temp_score = self.temp_predictor.score(X_scaled, y_temp)
+        X_train_scaled = self.scaler.fit_transform(X_train)
+        X_val_scaled = self.scaler.transform(X_val)
 
-        # Train moisture predictor
-        self.moisture_predictor = GradientBoostingRegressor(
-            n_estimators=config.N_ESTIMATORS,
-            max_depth=config.MAX_DEPTH,
-            random_state=config.RANDOM_STATE,
-        )
-        self.moisture_predictor.fit(X_scaled, y_moisture)
-        moisture_score = self.moisture_predictor.score(X_scaled, y_moisture)
+        def _build_regressor_ensemble():
+            return VotingRegressor(
+                estimators=[
+                    (
+                        "xgb",
+                        XGBRegressor(
+                            n_estimators=max(config.N_ESTIMATORS, 300),
+                            max_depth=max(config.MAX_DEPTH, 6),
+                            learning_rate=0.05,
+                            subsample=0.85,
+                            colsample_bytree=0.85,
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                    (
+                        "hgb",
+                        HistGradientBoostingRegressor(
+                            max_iter=max(config.N_ESTIMATORS, 300),
+                            max_depth=max(config.MAX_DEPTH, 6),
+                            learning_rate=0.05,
+                            random_state=config.RANDOM_STATE,
+                        ),
+                    ),
+                    (
+                        "et",
+                        ExtraTreesRegressor(
+                            n_estimators=max(config.N_ESTIMATORS, 250),
+                            max_depth=12,
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                ],
+                weights=[2.0, 1.5, 1.0],
+            )
 
-        # Train risk classifier
-        self.risk_classifier = RandomForestClassifier(
-            n_estimators=config.N_ESTIMATORS,
-            max_depth=config.MAX_DEPTH,
-            random_state=config.RANDOM_STATE,
-        )
-        self.risk_classifier.fit(X_scaled, y_risk)
-        risk_score = self.risk_classifier.score(X_scaled, y_risk)
+        # Train temperature predictor ensemble
+        self.temp_predictor = _build_regressor_ensemble()
+        self.temp_predictor.fit(X_train_scaled, y_temp_train)
+        temp_score = self.temp_predictor.score(X_val_scaled, y_temp_val)
+        temp_mae = mean_absolute_error(y_temp_val, self.temp_predictor.predict(X_val_scaled))
+
+        # Train moisture predictor ensemble
+        self.moisture_predictor = _build_regressor_ensemble()
+        self.moisture_predictor.fit(X_train_scaled, y_moist_train)
+        moisture_score = self.moisture_predictor.score(X_val_scaled, y_moist_val)
+        moisture_mae = mean_absolute_error(y_moist_val, self.moisture_predictor.predict(X_val_scaled))
+
+        # Train risk classifier ensemble (guard single-class edge case)
+        if len(np.unique(y_risk_train)) >= 2:
+            self.risk_classifier = VotingClassifier(
+                estimators=[
+                    (
+                        "xgb",
+                        XGBClassifier(
+                            n_estimators=max(config.N_ESTIMATORS, 300),
+                            max_depth=max(config.MAX_DEPTH, 6),
+                            learning_rate=0.05,
+                            subsample=0.85,
+                            colsample_bytree=0.85,
+                            eval_metric="logloss",
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                    (
+                        "rf",
+                        RandomForestClassifier(
+                            n_estimators=max(config.N_ESTIMATORS, 250),
+                            max_depth=12,
+                            class_weight="balanced",
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                    (
+                        "mlp",
+                        MLPClassifier(
+                            hidden_layer_sizes=(128, 64),
+                            max_iter=400,
+                            early_stopping=len(X_train_scaled) >= 20,
+                            random_state=config.RANDOM_STATE,
+                        ),
+                    ),
+                ],
+                voting="soft",
+                weights=[2.0, 1.5, 1.0],
+            )
+        else:
+            self.risk_classifier = RandomForestClassifier(
+                n_estimators=config.N_ESTIMATORS,
+                max_depth=config.MAX_DEPTH,
+                random_state=config.RANDOM_STATE,
+            )
+
+        self.risk_classifier.fit(X_train_scaled, y_risk_train)
+        risk_score = self.risk_classifier.score(X_val_scaled, y_risk_val)
 
         self.is_trained = True
         self._save_models()
 
         metrics = {
-            "temp_predictor_r2": round(temp_score, 4),
-            "moisture_predictor_r2": round(moisture_score, 4),
-            "risk_classifier_accuracy": round(risk_score, 4),
-            "training_samples": len(X),
+            "temp_predictor_r2": round(float(temp_score), 4),
+            "temp_predictor_mae": round(float(temp_mae), 4),
+            "moisture_predictor_r2": round(float(moisture_score), 4),
+            "moisture_predictor_mae": round(float(moisture_mae), 4),
+            "risk_classifier_accuracy": round(float(risk_score), 4),
+            "training_samples": len(X_train),
+            "validation_samples": len(X_val),
             "features_used": len(feature_cols + lag_cols),
         }
         print(f"  [OK] Environmental Model trained: temp R2={temp_score:.3f}, moisture R2={moisture_score:.3f}, risk acc={risk_score:.3f}")

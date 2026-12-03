@@ -1,15 +1,13 @@
 """
 PlantIQ AI Brain - TensorFlow CNN Model Architecture
-EfficientNetB0-based plant disease classifier for 12 crop types (36 classes).
+From-scratch multi-backbone plant disease classifier (4M to 28M+ parameters).
 
-Architecture:
-    Input (224x224x3)
-    → Data Augmentation (training only)
-    → EfficientNetB0 Backbone (random initialization)
-    → GlobalAveragePooling2D
-    → BatchNorm → Dense(256, ReLU) → Dropout(0.4)
-    → BatchNorm → Dense(128, ReLU) → Dropout(0.3)
-    → Dense(num_classes, Softmax)
+Supported open-source backbones (all initialized from random weights, weights=None):
+    - EfficientNetB0  (~4.4M params, fast edge baseline)
+    - EfficientNetB2  (~8.5M params, balanced accuracy/speed)
+    - EfficientNetV2S (~21.5M params, default high-accuracy backbone)
+    - ConvNeXtTiny    (~28.8M params, high-capacity modern ConvNet)
+    - ResNet50V2      (~24.2M params, classic deep residual backbone)
 """
 import os
 
@@ -18,6 +16,14 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
+
+SUPPORTED_BACKBONES = {
+    "EfficientNetB0": (tf.keras.applications.EfficientNetB0, tf.keras.applications.efficientnet.preprocess_input),
+    "EfficientNetB2": (tf.keras.applications.EfficientNetB2, tf.keras.applications.efficientnet.preprocess_input),
+    "EfficientNetV2S": (tf.keras.applications.EfficientNetV2S, tf.keras.applications.efficientnet_v2.preprocess_input),
+    "ConvNeXtTiny": (tf.keras.applications.ConvNeXtTiny, tf.keras.applications.convnext.preprocess_input),
+    "ResNet50V2": (tf.keras.applications.ResNet50V2, tf.keras.applications.resnet_v2.preprocess_input),
+}
 
 
 def create_data_augmentation() -> keras.Sequential:
@@ -31,7 +37,7 @@ def create_data_augmentation() -> keras.Sequential:
             layers.RandomRotation(0.2),
             layers.RandomZoom(0.15),
             layers.RandomContrast(0.2),
-            layers.RandomBrightness(0.1),
+            layers.RandomBrightness(0.15),
             layers.RandomTranslation(0.1, 0.1),
         ],
         name="data_augmentation",
@@ -41,85 +47,70 @@ def create_data_augmentation() -> keras.Sequential:
 def create_model(
     num_classes: int = 36,
     input_shape: tuple = (224, 224, 3),
+    backbone: str = "EfficientNetV2S",
 ) -> tuple:
     """
-    Build the PlantIQ Disease Detection CNN.
+    Build the PlantIQ Disease Detection CNN from random initialization.
 
     Args:
         num_classes: Number of disease classes (default: 36)
-        input_shape: Input image dimensions (default: 224×224×3)
+        input_shape: Input image dimensions (default: 224x224x3)
+        backbone: Architecture name from SUPPORTED_BACKBONES
 
     Returns:
         (model, base_model) — the full Keras Model and the backbone sub-model
     """
-    # ─── Input Layer ──────────────────────────────────────────────────
+    if backbone not in SUPPORTED_BACKBONES:
+        supported = ", ".join(sorted(SUPPORTED_BACKBONES))
+        raise ValueError(f"Unsupported backbone '{backbone}'. Choose from: {supported}")
+
+    backbone_cls, preprocess_fn = SUPPORTED_BACKBONES[backbone]
+
     inputs = keras.Input(shape=input_shape, name="input_image")
-
-    # ─── Data Augmentation (active during training only) ──────────────
     x = create_data_augmentation()(inputs)
+    x = preprocess_fn(x)
 
-    # ─── EfficientNetB0 Preprocessing ─────────────────────────────────
-    # Rescales pixel values from [0, 255] to the range expected by EfficientNet
-    x = tf.keras.applications.efficientnet.preprocess_input(x)
-
-    # ─── EfficientNetB0 Backbone ──────────────────────────────────────
-    base_model = tf.keras.applications.EfficientNetB0(
+    # Random initialization only — never download third-party pretrained weights
+    base_model = backbone_cls(
         include_top=False,
         weights=None,
         input_tensor=x,
         pooling=None,
     )
 
-    # ─── Feature Extraction ───────────────────────────────────────────
-    x = base_model.output
-    x = layers.GlobalAveragePooling2D(name="global_avg_pool")(x)
+    # Dual pooling captures both global leaf texture and localized lesion hotspots
+    feat = base_model.output
+    avg_pool = layers.GlobalAveragePooling2D(name="global_avg_pool")(feat)
+    max_pool = layers.GlobalMaxPooling2D(name="global_max_pool")(feat)
+    pooled = layers.Concatenate(name="dual_pool")([avg_pool, max_pool])
 
-    # ─── Classification Head ──────────────────────────────────────────
-    x = layers.BatchNormalization(name="head_bn_1")(x)
-    x = layers.Dense(256, activation="relu", name="head_dense_1")(x)
-    x = layers.Dropout(0.4, name="head_dropout_1")(x)
+    # High-capacity classification head
+    head = layers.BatchNormalization(name="head_bn_1")(pooled)
+    head = layers.Dense(512, activation="swish", name="head_dense_1")(head)
+    head = layers.Dropout(0.35, name="head_dropout_1")(head)
 
-    x = layers.BatchNormalization(name="head_bn_2")(x)
-    x = layers.Dense(128, activation="relu", name="head_dense_2")(x)
-    x = layers.Dropout(0.3, name="head_dropout_2")(x)
+    head = layers.BatchNormalization(name="head_bn_2")(head)
+    head = layers.Dense(256, activation="swish", name="head_dense_2")(head)
+    head = layers.Dropout(0.25, name="head_dropout_2")(head)
 
-    # ─── Output ───────────────────────────────────────────────────────
-    outputs = layers.Dense(num_classes, activation="softmax", name="predictions")(x)
-
-    model = keras.Model(inputs=inputs, outputs=outputs, name="PlantIQ_DiseaseNet")
-
+    outputs = layers.Dense(num_classes, activation="softmax", name="predictions")(head)
+    model = keras.Model(inputs=inputs, outputs=outputs, name=f"PlantIQ_{backbone}")
     return model, base_model
 
 
 def freeze_base(base_model) -> None:
-    """Freeze all layers in the base model for Phase 1 (feature extraction)."""
+    """Freeze all layers in the base model for Phase 1 (head warmup)."""
     base_model.trainable = False
     trainable = sum(1 for layer in base_model.layers if layer.trainable)
     frozen = sum(1 for layer in base_model.layers if not layer.trainable)
     print(f"[*] Base model FROZEN: {frozen} frozen, {trainable} trainable layers")
 
 
-def unfreeze_top_layers(base_model, num_layers_to_unfreeze: int = 20) -> None:
-    """
-    Unfreeze the top N layers of the base model for Phase 2 (fine-tuning).
-
-    Args:
-        base_model: The EfficientNetB0 backbone
-        num_layers_to_unfreeze: Number of top layers to make trainable
-    """
+def unfreeze_top_layers(base_model, num_layers_to_unfreeze: int = 40) -> None:
+    """Unfreeze the top N layers of the base model for fine-tuning."""
     base_model.trainable = True
-
-    # Freeze all layers except the top N
     for layer in base_model.layers[:-num_layers_to_unfreeze]:
         layer.trainable = False
-
     trainable = sum(1 for layer in base_model.layers if layer.trainable)
     frozen = sum(1 for layer in base_model.layers if not layer.trainable)
     print(f"[*] Base model PARTIALLY UNFROZEN: {frozen} frozen, {trainable} trainable layers")
-
-
-def get_model_summary(model) -> str:
-    """Return a string representation of the model summary."""
-    lines = []
-    model.summary(print_fn=lambda x: lines.append(x))
-    return "\n".join(lines)

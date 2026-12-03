@@ -6,8 +6,16 @@ import numpy as np
 import pandas as pd
 import joblib
 from pathlib import Path
-from sklearn.ensemble import GradientBoostingRegressor, GradientBoostingClassifier
+from sklearn.ensemble import (
+    ExtraTreesRegressor,
+    HistGradientBoostingRegressor,
+    VotingRegressor,
+)
+from sklearn.metrics import mean_absolute_error
+from sklearn.model_selection import train_test_split
+from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler, LabelEncoder
+from xgboost import XGBRegressor
 from typing import Dict, List
 import sys
 
@@ -70,35 +78,91 @@ class PlantHealthModel:
         # Filter available columns
         available_cols = [c for c in numeric_cols if c in train_data.columns]
         X = train_data[available_cols].fillna(0).values
-        X_scaled = self.scaler.fit_transform(X)
-
-        # Train growth deviation predictor
         y_growth = train_data["height_deviation_pct"].fillna(0).values
-        self.growth_predictor = GradientBoostingRegressor(
-            n_estimators=config.N_ESTIMATORS,
-            max_depth=config.MAX_DEPTH,
-            random_state=config.RANDOM_STATE,
-        )
-        self.growth_predictor.fit(X_scaled, y_growth)
-        growth_r2 = self.growth_predictor.score(X_scaled, y_growth)
-
-        # Train mortality predictor (survival probability)
         y_survival = train_data["survival_probability"].values
-        self.mortality_predictor = GradientBoostingRegressor(
-            n_estimators=config.N_ESTIMATORS,
-            max_depth=6,
-            random_state=config.RANDOM_STATE,
-        )
-        self.mortality_predictor.fit(X_scaled, y_survival)
-        mortality_r2 = self.mortality_predictor.score(X_scaled, y_survival)
+
+        if len(X) >= 10:
+            X_train, X_val, y_growth_train, y_growth_val, y_surv_train, y_surv_val = train_test_split(
+                X, y_growth, y_survival,
+                test_size=0.2,
+                random_state=config.RANDOM_STATE,
+            )
+        else:
+            X_train, X_val = X, X
+            y_growth_train, y_growth_val = y_growth, y_growth
+            y_surv_train, y_surv_val = y_survival, y_survival
+
+        X_train_scaled = self.scaler.fit_transform(X_train)
+        X_val_scaled = self.scaler.transform(X_val)
+
+        def _build_health_ensemble(max_depth: int):
+            return VotingRegressor(
+                estimators=[
+                    (
+                        "xgb",
+                        XGBRegressor(
+                            n_estimators=max(config.N_ESTIMATORS, 300),
+                            max_depth=max_depth,
+                            learning_rate=0.05,
+                            subsample=0.85,
+                            colsample_bytree=0.85,
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                    (
+                        "hgb",
+                        HistGradientBoostingRegressor(
+                            max_iter=max(config.N_ESTIMATORS, 300),
+                            max_depth=max_depth,
+                            learning_rate=0.05,
+                            random_state=config.RANDOM_STATE,
+                        ),
+                    ),
+                    (
+                        "et",
+                        ExtraTreesRegressor(
+                            n_estimators=max(config.N_ESTIMATORS, 250),
+                            max_depth=12,
+                            random_state=config.RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    ),
+                    (
+                        "mlp",
+                        MLPRegressor(
+                            hidden_layer_sizes=(128, 64),
+                            max_iter=400,
+                            early_stopping=len(X_train_scaled) >= 20,
+                            random_state=config.RANDOM_STATE,
+                        ),
+                    ),
+                ],
+                weights=[2.0, 1.5, 1.0, 0.75],
+            )
+
+        # Train growth deviation predictor ensemble
+        self.growth_predictor = _build_health_ensemble(max(config.MAX_DEPTH, 6))
+        self.growth_predictor.fit(X_train_scaled, y_growth_train)
+        growth_r2 = self.growth_predictor.score(X_val_scaled, y_growth_val)
+        growth_mae = mean_absolute_error(y_growth_val, self.growth_predictor.predict(X_val_scaled))
+
+        # Train mortality predictor (survival probability) ensemble
+        self.mortality_predictor = _build_health_ensemble(6)
+        self.mortality_predictor.fit(X_train_scaled, y_surv_train)
+        mortality_r2 = self.mortality_predictor.score(X_val_scaled, y_surv_val)
+        mortality_mae = mean_absolute_error(y_surv_val, self.mortality_predictor.predict(X_val_scaled))
 
         self.is_trained = True
         self._save_models()
 
         metrics = {
-            "growth_predictor_r2": round(growth_r2, 4),
-            "mortality_predictor_r2": round(mortality_r2, 4),
-            "training_samples": len(X),
+            "growth_predictor_r2": round(float(growth_r2), 4),
+            "growth_predictor_mae": round(float(growth_mae), 4),
+            "mortality_predictor_r2": round(float(mortality_r2), 4),
+            "mortality_predictor_mae": round(float(mortality_mae), 4),
+            "training_samples": len(X_train),
+            "validation_samples": len(X_val),
             "features_used": len(available_cols),
         }
         print(f"  [OK] Plant Health Model trained: growth R2={growth_r2:.3f}, mortality R2={mortality_r2:.3f}")

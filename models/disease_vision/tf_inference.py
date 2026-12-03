@@ -138,11 +138,30 @@ class TFDiseaseVisionService:
 
         return "Consult a plant pathologist for specific treatment recommendations."
 
+    def _find_last_conv_layer(self):
+        """Locate the final 4D spatial feature layer for Grad-CAM across any backbone."""
+        for preferred in ("top_activation", "post_relu", "layer_normalization"):
+            try:
+                layer = self.model.get_layer(preferred)
+                if len(layer.output.shape) == 4:
+                    return layer
+            except ValueError:
+                pass
+        for layer in reversed(self.model.layers):
+            try:
+                if len(layer.output.shape) == 4 and not isinstance(layer, tf.keras.layers.InputLayer):
+                    return layer
+            except Exception:
+                continue
+        return None
+
     def get_gradcam_bounding_box(self, input_tensor: np.ndarray, class_index: int) -> dict | None:
         """Generate a bounding box using Grad-CAM."""
         try:
             if not hasattr(self, 'gradcam_model'):
-                last_conv_layer = self.model.get_layer('top_activation')
+                last_conv_layer = self._find_last_conv_layer()
+                if last_conv_layer is None:
+                    return None
                 self.gradcam_model = tf.keras.models.Model(
                     self.model.inputs,
                     [last_conv_layer.output, self.model.output]

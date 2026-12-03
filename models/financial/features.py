@@ -22,7 +22,18 @@ def compute_revenue_features(sales_df: pd.DataFrame, months: int = 3) -> Dict:
     ).reset_index()
 
     if monthly.empty:
-        return {"monthly_avg_revenue": 0, "trend": 0, "total_revenue": 0}
+        return {
+            "monthly_avg_revenue": 0,
+            "total_revenue": 0,
+            "total_collected": 0,
+            "outstanding": 0,
+            "collection_rate": 1.0,
+            "trend": 0,
+            "trend_direction": "stable",
+            "variety_revenue": {},
+            "monthly_data": [],
+            "orders_count": 0,
+        }
 
     # Revenue trend
     revenues = monthly["revenue"].values

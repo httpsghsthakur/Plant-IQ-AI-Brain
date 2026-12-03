@@ -17,7 +17,7 @@ async def analyze_plant_growth(plant_id: str, ctx: AuthenticatedNurseryRequest =
     """Predict growth status for a specific plant."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.plant_health.predict_growth(
         data["plant_inventory"], data["growth"], plant_id
     )
@@ -29,7 +29,7 @@ async def predict_disease_risk(zone_id: str, ctx: AuthenticatedNurseryRequest = 
     """Assess disease risk for a zone."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"high_risk_diseases": model_service.plant_health.assess_disease_risk(
         data["sensor"], data["disease"], zone_id
     )}
@@ -41,7 +41,7 @@ async def detect_plant_stress(plant_id: str, ctx: AuthenticatedNurseryRequest = 
     """Detect stress conditions for a plant."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.plant_health.detect_stress(
         data["plant_inventory"], data["growth"],
         data["sensor"], plant_id
@@ -54,7 +54,7 @@ async def predict_mortality(plant_id: str, ctx: AuthenticatedNurseryRequest = De
     """Predict survival probability for a plant."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.plant_health.predict_mortality(
         data["plant_inventory"], data["growth"],
         data["disease"], plant_id
@@ -67,7 +67,7 @@ async def zone_health_summary(zone_id: str, ctx: AuthenticatedNurseryRequest = D
     """Get health summary for a zone."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.plant_health.get_zone_health_summary(
         data["plant_inventory"], data["growth"],
         data["disease"], data["sensor"], zone_id

@@ -17,7 +17,7 @@ async def optimize_water(ctx: AuthenticatedNurseryRequest = Depends()):
     """Get water usage optimization per zone."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"zones": model_service.resource.optimize_water(
         data["sensor"], data["inventory"]
     )}
@@ -29,7 +29,7 @@ async def optimize_fertilizer(ctx: AuthenticatedNurseryRequest = Depends()):
     """Get fertilizer plan per zone and plant stage."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"plans": model_service.resource.get_fertilizer_plan(data["plant_inventory"])}
 
 
@@ -39,7 +39,7 @@ async def predict_inventory(ctx: AuthenticatedNurseryRequest = Depends()):
     """Predict inventory levels and reorder alerts."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"forecasts": model_service.resource.predict_inventory(data["inventory"])}
 
 
@@ -49,7 +49,7 @@ async def resource_summary(ctx: AuthenticatedNurseryRequest = Depends()):
     """Get overall resource optimization summary."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.resource.get_resource_summary(
         data["inventory"], data["sensor"], data["plant_inventory"]
     )

@@ -195,6 +195,8 @@ class WorkerPerformanceModel:
     def get_all_scores(self, attendance_df: pd.DataFrame, task_df: pd.DataFrame,
                         period_days: int = 30) -> List[Dict]:
         """Get performance scores for all workers."""
+        if attendance_df is None or attendance_df.empty or "worker_id" not in attendance_df.columns:
+            return []
         worker_ids = attendance_df["worker_id"].unique()
         scores = []
         for wid in worker_ids:
@@ -304,50 +306,59 @@ class WorkerPerformanceModel:
 
     def get_training_needs(self, task_df: pd.DataFrame, graft_df: pd.DataFrame = None) -> List[Dict]:
         """Identify worker training needs from error patterns."""
-        worker_ids = task_df["worker_id"].unique()
         training_needs = []
+        if task_df is not None and not task_df.empty and "worker_id" in task_df.columns:
+            worker_ids = task_df["worker_id"].unique()
 
-        # Analyze task performance by type
-        for task_type in task_df["task_type"].unique():
-            type_tasks = task_df[task_df["task_type"] == task_type]
-            type_completed = type_tasks[type_tasks["status"] == "completed"]
-            if len(type_completed) < 10:
-                continue
-
-            avg_quality = type_completed["quality_score"].mean()
-
-            # Find workers below average
-            weak_workers = []
-            for wid in worker_ids:
-                worker_tasks = type_completed[type_completed["worker_id"] == wid]
-                if len(worker_tasks) < 3:
+            # Analyze task performance by type
+            for task_type in task_df["task_type"].unique():
+                type_tasks = task_df[task_df["task_type"] == task_type]
+                type_completed = type_tasks[type_tasks["status"] == "completed"]
+                if len(type_completed) < 10:
                     continue
-                worker_quality = worker_tasks["quality_score"].mean()
-                if worker_quality < avg_quality - 10:
-                    name = worker_tasks["worker_name"].iloc[0]
-                    weak_workers.append(name)
 
-            if weak_workers:
-                training_needs.append({
-                    "skill": task_type,
-                    "workers": weak_workers[:5],
-                    "reason": f"Quality score {int(avg_quality - 10)}+ below team average",
-                    "training_type": "Hands-on workshop",
-                    "duration": "1-2 days",
-                    "expected_improvement": f"Increase quality from below avg to team standard",
-                    "estimated_roi": f"₹{len(weak_workers) * 10000:,}/year from reduced errors",
-                })
+                avg_quality = type_completed["quality_score"].mean()
+
+                # Find workers below average
+                weak_workers = []
+                for wid in worker_ids:
+                    worker_tasks = type_completed[type_completed["worker_id"] == wid]
+                    if len(worker_tasks) < 3:
+                        continue
+                    worker_quality = worker_tasks["quality_score"].mean()
+                    if worker_quality < avg_quality - 10:
+                        name = (
+                            worker_tasks["worker_name"].iloc[0]
+                            if "worker_name" in worker_tasks.columns and len(worker_tasks) > 0
+                            else str(wid)
+                        )
+                        weak_workers.append(name)
+
+                if weak_workers:
+                    training_needs.append({
+                        "skill": task_type,
+                        "workers": weak_workers[:5],
+                        "reason": f"Quality score {int(avg_quality - 10)}+ below team average",
+                        "training_type": "Hands-on workshop",
+                        "duration": "1-2 days",
+                        "expected_improvement": "Increase quality from below avg to team standard",
+                        "estimated_roi": f"₹{len(weak_workers) * 10000:,}/year from reduced errors",
+                    })
 
         # Graft-specific training if data available
-        if graft_df is not None and len(graft_df) > 0:
+        if graft_df is not None and len(graft_df) > 0 and "worker_id" in graft_df.columns:
             overall_success = graft_df["success"].mean()
-            for wid in worker_ids:
+            for wid in graft_df["worker_id"].unique():
                 worker_grafts = graft_df[graft_df["worker_id"] == wid]
                 if len(worker_grafts) < 5:
                     continue
                 worker_success = worker_grafts["success"].mean()
                 if worker_success < overall_success - 0.15:
-                    name = worker_grafts["worker_name"].iloc[0]
+                    name = (
+                        worker_grafts["worker_name"].iloc[0]
+                        if "worker_name" in worker_grafts.columns and len(worker_grafts) > 0
+                        else str(wid)
+                    )
                     training_needs.append({
                         "skill": "Advanced grafting techniques",
                         "workers": [name],
@@ -362,13 +373,36 @@ class WorkerPerformanceModel:
 
     def get_workload_balance(self, task_df: pd.DataFrame, period_days: int = 7) -> Dict:
         """Analyze and recommend workload balancing."""
+        if task_df is None or task_df.empty or "worker_id" not in task_df.columns:
+            return {
+                "current_workload": {"overloaded": [], "underutilized": [], "average_tasks": 0},
+                "recommended_redistribution": [],
+                "expected_outcome": "No task records available for workload analysis",
+            }
+
         df = task_df.copy()
-        df["date"] = pd.to_datetime(df["date"])
+        if "worker_name" not in df.columns:
+            df["worker_name"] = df["worker_id"].astype(str)
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+        df = df.dropna(subset=["date"])
+        if df.empty:
+            return {
+                "current_workload": {"overloaded": [], "underutilized": [], "average_tasks": 0},
+                "recommended_redistribution": [],
+                "expected_outcome": "No dated task records available for workload analysis",
+            }
+
         cutoff = df["date"].max() - pd.Timedelta(days=period_days)
         df = df[df["date"] >= cutoff]
 
         worker_loads = df.groupby(["worker_id", "worker_name"]).size().reset_index(name="task_count")
-        avg_load = worker_loads["task_count"].mean()
+        if worker_loads.empty:
+            return {
+                "current_workload": {"overloaded": [], "underutilized": [], "average_tasks": 0},
+                "recommended_redistribution": [],
+                "expected_outcome": "No recent task records available for workload analysis",
+            }
+        avg_load = float(worker_loads["task_count"].mean())
 
         overloaded = worker_loads[worker_loads["task_count"] > avg_load * 1.3]
         underutilized = worker_loads[worker_loads["task_count"] < avg_load * 0.7]

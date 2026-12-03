@@ -53,7 +53,7 @@ def compute_demand_features(sales_df: pd.DataFrame, lookback_days: int = 90) -> 
     recent = df[df["date"] >= cutoff]
 
     if recent.empty:
-        return {"monthly_avg_orders": 0, "monthly_avg_quantity": 0, "trend": 0}
+        return {"monthly_avg_orders": 0, "monthly_avg_quantity": 0, "trend": 0, "variety_demand": {}}
 
     # Monthly aggregation
     recent["month"] = recent["date"].dt.to_period("M")

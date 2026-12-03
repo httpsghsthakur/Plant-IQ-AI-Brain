@@ -24,6 +24,7 @@ GENERATORS_DIR = BASE_DIR / "data" / "generators"
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")  # Anon key (public, RLS-enforced)
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")  # Server-side admin key
+VISION_MODEL_DIR = os.getenv("PLANTIQ_VISION_MODEL_DIR", "")
 
 # ─── JWT / Authentication ────────────────────────────────────────────────
 JWT_ALGORITHM = "RS256"  # Supabase uses RS256

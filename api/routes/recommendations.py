@@ -17,7 +17,7 @@ async def daily_report(ctx: AuthenticatedNurseryRequest = Depends()):
     """Generate comprehensive daily AI advisor report."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.recommendation.generate_daily_report(
         sensor_df=data["sensor"],
         plant_df=data["plant_inventory"],
@@ -32,17 +32,18 @@ async def daily_report(ctx: AuthenticatedNurseryRequest = Depends()):
     )
 
 
-@router.get("/dashboard")
+@router.get("/reports/dashboard")
 async def performance_dashboard(ctx: AuthenticatedNurseryRequest = Depends()):
     nursery_id = ctx.nursery_id
     """Get performance dashboard data."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.recommendation.get_performance_dashboard(
         sensor_df=data["sensor"],
         plant_df=data["plant_inventory"],
         attendance_df=data["attendance"],
         sales_df=data["sales"],
         expense_df=data["expense"],
+        task_df=data["task"],
     )

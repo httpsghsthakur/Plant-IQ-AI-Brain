@@ -311,13 +311,24 @@ class EnvironmentalModel:
             risk_score=risk_score,
         ).model_dump()
 
+    def _resolve_zones(self, sensor_df: pd.DataFrame) -> List[Dict]:
+        zones = list(config.ZONES)
+        known = {z["id"] for z in zones}
+        if sensor_df is not None and not sensor_df.empty and "zone_id" in sensor_df.columns:
+            for zid in sensor_df["zone_id"].dropna().unique():
+                z_str = str(zid).strip()
+                if z_str and z_str not in known:
+                    zones.append({"id": z_str, "name": f"Zone {z_str[-4:]}", "capacity": 500})
+                    known.add(z_str)
+        return zones
+
     def get_irrigation_schedule(self, sensor_df: pd.DataFrame) -> Dict:
         """Generate optimal irrigation schedule for all zones."""
         schedule_items = []
         total_water = 0
         fixed_water = 0
 
-        for zone in config.ZONES:
+        for zone in self._resolve_zones(sensor_df):
             zone_id = zone["id"]
             feats = get_irrigation_features(sensor_df, zone_id)
 
@@ -378,10 +389,12 @@ class EnvironmentalModel:
     def get_weather_alerts(self, sensor_df: pd.DataFrame) -> List[Dict]:
         """Generate weather-based proactive alerts from sensor trends."""
         alerts = []
+        if sensor_df is None or sensor_df.empty:
+            return alerts
         df = sensor_df.copy()
-        df["timestamp"] = pd.to_datetime(df["timestamp"])
+        df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
 
-        for zone in config.ZONES:
+        for zone in self._resolve_zones(df):
             zone_id = zone["id"]
             zone_data = df[df["zone_id"] == zone_id].sort_values("timestamp").tail(48)
 

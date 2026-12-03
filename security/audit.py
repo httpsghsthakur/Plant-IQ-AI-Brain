@@ -154,17 +154,17 @@ class AuditService:
 
         record: dict[str, Any] = {
             "id": str(uuid.uuid4()),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "user_id": user_id,
             "nursery_id": nursery_id,
             "action": action,
-            "resource_type": resource_type,
+            "resource_type": resource_type or "system",
             "resource_id": resource_id,
             "details": details or {},
-            "risk_score": round(risk_score, 4),
+            "risk_score": int(round(risk_score)),
             "ip_address": ip_address,
             "user_agent": user_agent,
             "request_id": request_id,
-            "created_at": datetime.now(timezone.utc).isoformat(),
         }
 
         # Fire-and-forget — never block the request path

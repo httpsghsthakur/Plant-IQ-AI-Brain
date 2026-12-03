@@ -1,5 +1,8 @@
 import io
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from fastapi import FastAPI
@@ -8,9 +11,15 @@ from PIL import Image
 
 from api.routes.disease_vision import router
 from models.disease_vision.inference import UnifiedVisionService, abstain
+from models.disease_vision.local_artifact import LABELS_FILE, MANIFEST_FILE, MODEL_FILE, read_bundle, write_provenance
 
 
 class ClassifierTests(unittest.TestCase):
+    def test_no_selected_bundle_abstains(self):
+        with patch("config.VISION_MODEL_DIR", ""):
+            result = UnifiedVisionService().predict(b"image", crop="Walnut")
+        self.assertEqual(result["reason"], "classifier_unavailable")
+
     def test_missing_model_abstains_without_a_score(self):
         service = UnifiedVisionService()
         with patch.object(service, "_init_tf", return_value=None):
@@ -41,6 +50,42 @@ class ClassifierTests(unittest.TestCase):
             self.assertEqual(service.predict(b"image", crop="Walnut")["reason"], "unsupported_crop")
             model.predict.assert_not_called()
             self.assertEqual(service.predict(b"image", crop="Apple")["reason"], "crop_mismatch")
+
+
+class LocalArtifactTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(self.enterContext(TemporaryDirectory()))
+        self.labels = ["Walnut___healthy", "Walnut___example_condition"]
+        (self.directory / MODEL_FILE).write_bytes(b"test fixture")
+        (self.directory / LABELS_FILE).write_text(
+            json.dumps(dict(enumerate(self.labels))), encoding="utf-8",
+        )
+
+    def test_bundle_requires_explicit_local_provenance(self):
+        with self.assertRaises(FileNotFoundError):
+            read_bundle(self.directory)
+        write_provenance(self.directory)
+        manifest_path = self.directory / MANIFEST_FILE
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["training_origin"] = "external_pretraining"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "from-scratch provenance"):
+            read_bundle(self.directory)
+
+    def test_local_bundle_binds_both_model_and_label_files(self):
+        for name in (MODEL_FILE, LABELS_FILE):
+            with self.subTest(name=name):
+                write_provenance(self.directory)
+                path, labels, version = read_bundle(self.directory)
+                self.assertEqual(path.name, MODEL_FILE)
+                self.assertEqual(labels, self.labels)
+                self.assertEqual(len(version), 64)
+                artifact = self.directory / name
+                original = artifact.read_bytes()
+                artifact.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "differs from its manifest"):
+                    read_bundle(self.directory)
+                artifact.write_bytes(original)
 
 
 class VisionRouteTests(unittest.IsolatedAsyncioTestCase):

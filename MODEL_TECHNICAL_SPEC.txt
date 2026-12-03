@@ -1,7 +1,8 @@
 ================================================================================
           PLANTIQ AI BRAIN - TECHNICAL ARCHITECTURE & MODEL SPECIFICATION
 ================================================================================
-Version: 3.0.0 (Production Release)
+Status: Archived design and training notes
+Current model policy: See docs/LOCAL_MODEL_TRAINING.md
 Domain: Industrial Nursery Management & Precision Agriculture
 System Type: Multi-Agent Predictive, Computer Vision, & Generative AI Ecosystem
 Last Updated: June 2026

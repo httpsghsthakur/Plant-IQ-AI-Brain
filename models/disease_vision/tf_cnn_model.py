@@ -5,7 +5,7 @@ EfficientNetB0-based plant disease classifier for 12 crop types (36 classes).
 Architecture:
     Input (224x224x3)
     → Data Augmentation (training only)
-    → EfficientNetB0 Backbone (ImageNet pretrained)
+    → EfficientNetB0 Backbone (random initialization)
     → GlobalAveragePooling2D
     → BatchNorm → Dense(256, ReLU) → Dropout(0.4)
     → BatchNorm → Dense(128, ReLU) → Dropout(0.3)
@@ -65,7 +65,7 @@ def create_model(
     # ─── EfficientNetB0 Backbone ──────────────────────────────────────
     base_model = tf.keras.applications.EfficientNetB0(
         include_top=False,
-        weights="imagenet",
+        weights=None,
         input_tensor=x,
         pooling=None,
     )

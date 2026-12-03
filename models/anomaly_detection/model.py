@@ -163,12 +163,17 @@ class AnomalyDetectionModel:
     def detect_worker_anomalies(self, attendance_df: pd.DataFrame,
                                  task_df: pd.DataFrame) -> List[Dict]:
         """Detect unusual worker activity patterns."""
+        if attendance_df is None or attendance_df.empty or "date" not in attendance_df.columns:
+            return []
         anomalies = []
         att = attendance_df.copy()
-        att["date"] = pd.to_datetime(att["date"])
+        att["date"] = pd.to_datetime(att["date"], errors="coerce")
+        max_date = att["date"].max()
+        if pd.isna(max_date):
+            return []
 
         # Check last 7 days
-        cutoff = att["date"].max() - pd.Timedelta(days=7)
+        cutoff = max_date - pd.Timedelta(days=7)
         recent_att = att[att["date"] >= cutoff]
 
         for wid, baseline in self.worker_baselines.items():
@@ -211,9 +216,11 @@ class AnomalyDetectionModel:
 
     def detect_inventory_anomalies(self, inventory_df: pd.DataFrame) -> List[Dict]:
         """Detect unusual inventory consumption patterns."""
+        if inventory_df is None or inventory_df.empty or "date" not in inventory_df.columns:
+            return []
         anomalies = []
         df = inventory_df.copy()
-        df["date"] = pd.to_datetime(df["date"])
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
 
         items = df["item_name"].unique()
         for item in items:

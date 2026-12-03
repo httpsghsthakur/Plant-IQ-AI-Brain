@@ -29,3 +29,7 @@ The next Phase 1 work is staging validation of the external schema, followed by 
 | Other expansion capabilities | Legacy prototypes remain where already present. | Predictive grafting, interventions and biosecurity workflows, simulations and grading, passports, agent scheduling, research, cross-nursery learning, and verified irrigation remain open. |
 
 The [API reference](API_REFERENCE.md) describes the new inputs and limits. All 16 automated API and classifier-contract tests passed. The isolated database checks passed with both migrations and a 100,000-plant scouting fixture. FastAPI exposed the routes and passed its health check. On Windows, the NumPy 2.2.6 pin resolved the native TensorFlow test failure. The bundled classifier produced an image candidate on a generated smoke-test image, and all eight analytics models loaded. Hosted schema validation and nursery-field model evaluation remain pending.
+
+## Project-trained image models
+
+The current API requires an explicitly selected PlantIQ training bundle. The historical ImageNet-derived checkpoints have been disabled for inference. The local training pipeline emits file digests for the checkpoint and labels. A real walnut dataset and independent field evaluation are still needed. See [local model training](LOCAL_MODEL_TRAINING.md).

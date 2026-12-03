@@ -2,12 +2,15 @@
 PlantIQ AI Brain - Recommendation Engine
 Aggregates outputs from all 8 models, prioritizes actions, generates daily report.
 """
+import logging
 import numpy as np
 import pandas as pd
 from datetime import datetime
-from typing import Dict, List
+from typing import Dict, List, Optional
 import sys
 from pathlib import Path
+
+logger = logging.getLogger("plantiq.recommendation")
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 import config
@@ -54,9 +57,18 @@ class RecommendationEngine:
         important = []
         optimization = []
 
+        zone_entries = [{"id": z["id"], "name": z["name"]} for z in config.ZONES]
+        if sensor_df is not None and not sensor_df.empty and "zone_id" in sensor_df.columns:
+            observed_zones = [
+                str(z) for z in sensor_df["zone_id"].dropna().unique()
+                if str(z).strip() and str(z) not in {entry["id"] for entry in zone_entries}
+            ]
+            for zid in observed_zones:
+                zone_entries.append({"id": zid, "name": f"Zone {zid[-4:]}"})
+
         # ─── Environmental Analysis ──────────────────────────────────
         if self.environmental_model:
-            for zone in config.ZONES:
+            for zone in zone_entries:
                 try:
                     analysis = self.environmental_model.analyze_zone(sensor_df, zone["id"])
                     if isinstance(analysis, dict):
@@ -79,8 +91,8 @@ class RecommendationEngine:
                                     description=f"Zone {zone['name']}: {rec.get('method', '')}",
                                     impact=rec.get("impact", ""),
                                 ).model_dump())
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Environmental analysis failed for zone %s: %s", zone["id"], exc)
 
             # Weather alerts
             try:
@@ -94,12 +106,12 @@ class RecommendationEngine:
                             description=alert.get("message", ""),
                             impact="Prevent weather-related crop damage",
                         ).model_dump())
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Weather alert generation failed: %s", exc)
 
         # ─── Plant Health ────────────────────────────────────────────
         if self.plant_health_model:
-            for zone in config.ZONES:
+            for zone in zone_entries:
                 try:
                     risks = self.plant_health_model.assess_disease_risk(
                         sensor_df, disease_df, zone["id"]
@@ -114,8 +126,8 @@ class RecommendationEngine:
                                 impact=f"Prevention cost: {risk.get('prevention_cost', 'N/A')} vs outbreak cost: {risk.get('treatment_cost_if_outbreak', 'N/A')}",
                                 estimated_cost=risk.get("prevention_cost"),
                             ).model_dump())
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Disease risk assessment failed for zone %s: %s", zone["id"], exc)
 
         # ─── Worker Performance ──────────────────────────────────────
         if self.worker_model:
@@ -210,12 +222,23 @@ class RecommendationEngine:
                 pass
 
         # ─── Summary Metrics ─────────────────────────────────────────
+        workers_present_today: int | str = 0
+        if attendance_df is not None and not attendance_df.empty and "status" in attendance_df.columns:
+            if "date" in attendance_df.columns:
+                att_dates = pd.to_datetime(attendance_df["date"], errors="coerce").dt.date
+                latest_date = att_dates.max()
+                if not pd.isna(latest_date):
+                    today_att = attendance_df[att_dates == latest_date]
+                    workers_present_today = int((today_att["status"] == "present").sum())
+            else:
+                workers_present_today = int((attendance_df["status"] == "present").sum())
+
         summary = {
             "total_plants": len(plant_df),
             "healthy_plants_pct": round(
-                len(plant_df[plant_df.get("health_status", pd.Series(["healthy"])) == "healthy"]) / max(1, len(plant_df)) * 100, 1
-            ) if "health_status" in plant_df.columns else 85,
-            "workers_present_today": "N/A",
+                len(plant_df[plant_df["health_status"] == "healthy"]) / max(1, len(plant_df)) * 100, 1
+            ) if "health_status" in plant_df.columns and not plant_df.empty else 0.0,
+            "workers_present_today": workers_present_today,
             "urgent_actions": len(urgent),
             "important_actions": len(important),
             "optimization_actions": len(optimization),
@@ -244,51 +267,53 @@ class RecommendationEngine:
                                    plant_df: pd.DataFrame,
                                    attendance_df: pd.DataFrame,
                                    sales_df: pd.DataFrame,
-                                   expense_df: pd.DataFrame) -> Dict:
+                                   expense_df: pd.DataFrame,
+                                   task_df: Optional[pd.DataFrame] = None) -> Dict:
         """Generate performance dashboard data."""
         # Plant health score
-        if "health_status" in plant_df.columns:
+        if plant_df is not None and not plant_df.empty and "health_status" in plant_df.columns:
             healthy = len(plant_df[plant_df["health_status"] == "healthy"])
             plant_score = healthy / max(1, len(plant_df)) * 100
         else:
-            plant_score = 85
+            plant_score = 0.0
 
         # Environmental score (average across zones)
-        env_score = 80  # Default
-        if self.environmental_model:
+        env_score = 80.0  # Default
+        if self.environmental_model and sensor_df is not None and not sensor_df.empty:
             zone_scores = []
-            for zone in config.ZONES:
+            zone_ids = sensor_df["zone_id"].dropna().unique() if "zone_id" in sensor_df.columns else [z["id"] for z in config.ZONES]
+            for zone_id in zone_ids:
                 try:
-                    analysis = self.environmental_model.analyze_zone(sensor_df, zone["id"])
-                    if isinstance(analysis, dict):
-                        zone_scores.append(100 - analysis.get("risk_score", 20))
-                except Exception:
-                    pass
+                    analysis = self.environmental_model.analyze_zone(sensor_df, zone_id)
+                    if isinstance(analysis, dict) and "risk_score" in analysis:
+                        zone_scores.append(100 - analysis["risk_score"])
+                except Exception as exc:
+                    logger.warning("Environmental zone score failed for %s: %s", zone_id, exc)
             if zone_scores:
-                env_score = np.mean(zone_scores)
+                env_score = float(np.mean(zone_scores))
 
         # Worker score
-        worker_score = 80
+        worker_score = 80.0
         if self.worker_model:
             try:
                 all_scores = self.worker_model.get_all_scores(
                     attendance_df,
-                    pd.DataFrame(),  # Empty task_df fallback
+                    task_df if task_df is not None else pd.DataFrame(columns=["worker_id", "date", "status", "quality_score", "estimated_hours", "actual_hours", "errors_count", "rework_needed", "task_type"]),
                 )
                 if all_scores:
-                    worker_score = np.mean([s["score"] for s in all_scores])
-            except Exception:
-                pass
+                    worker_score = float(np.mean([s["score"] for s in all_scores]))
+            except Exception as exc:
+                logger.warning("Worker score aggregation failed: %s", exc)
 
         # Financial score
-        financial_score = 75
+        financial_score = 75.0
         if self.financial_model:
             try:
                 profitability = compute_profitability_features(sales_df, expense_df)
                 margin = profitability.get("profit_margin", 0)
-                financial_score = min(100, margin / config.TARGET_PROFIT_MARGIN * 100)
-            except Exception:
-                pass
+                financial_score = max(0.0, min(100.0, margin / config.TARGET_PROFIT_MARGIN * 100))
+            except Exception as exc:
+                logger.warning("Financial score aggregation failed: %s", exc)
 
         # Overall
         overall = (plant_score * 0.3 + env_score * 0.25 + worker_score * 0.25 + financial_score * 0.2)

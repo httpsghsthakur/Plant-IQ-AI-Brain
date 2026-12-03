@@ -17,6 +17,7 @@ from collections import defaultdict
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import config
+from models.disease_vision.local_artifact import read_bundle
 
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 
@@ -27,8 +28,9 @@ from tensorflow import keras
 def evaluate(
     model_dir: str = None,
     data_dir: str = None,
-    image_size: int = 224,
+    image_size: int | None = None,
     batch_size: int = 32,
+    split: str = "test",
 ):
     """Run comprehensive evaluation on the trained TF model."""
     print("=" * 70)
@@ -36,72 +38,40 @@ def evaluate(
     print(f"  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("=" * 70)
 
-    # ─── Load Model ───────────────────────────────────────────────────
-    if model_dir is None:
-        model_dir = config.MODELS_DIR / "disease_vision_tf"
-    else:
-        model_dir = Path(model_dir)
+    configured_model_dir = model_dir or config.VISION_MODEL_DIR
+    if not configured_model_dir:
+        raise ValueError("Provide a PlantIQ training bundle with --model_dir")
+    model_dir = Path(configured_model_dir)
+    model_path, class_names, model_version = read_bundle(model_dir)
+    model = keras.models.load_model(str(model_path), compile=False)
+    _, height, width, channels = model.input_shape
+    if height is None or height != width or channels != 3 or model.output_shape[-1] != len(class_names):
+        raise ValueError("Model shape does not match the PlantIQ image classifier")
+    if image_size is not None and image_size != height:
+        raise ValueError("Evaluation image size must match the trained model")
 
-    model_path = model_dir / "best_model.keras"
-    if not model_path.exists():
-        model_path = model_dir / "final_model.keras"
-
-    if not model_path.exists():
-        print(f"[ERROR] No model found at {model_dir}")
-        sys.exit(1)
-
-    print(f"\n[*] Loading model from: {model_path}")
-    model = keras.models.load_model(str(model_path))
-    print(f"[*] Model loaded successfully ({model_path.stat().st_size / 1e6:.1f} MB)")
-
-    # ─── Load Class Mapping ───────────────────────────────────────────
-    mapping_path = model_dir / "class_mapping.json"
-    if mapping_path.exists():
-        with open(mapping_path) as f:
-            class_mapping = json.load(f)
-        class_names = []
-        for i in range(len(class_mapping)):
-            item = class_mapping[str(i)]
-            if isinstance(item, dict):
-                class_names.append(item.get("class_name", f"class_{i}"))
-            else:
-                class_names.append(str(item))
-    else:
-        class_names = None
-
-    # ─── Load Validation Data ─────────────────────────────────────────
-    if data_dir is None:
-        data_dir = str(Path(__file__).parent.parent / "data" / "tf_disease_dataset")
-
-    val_dir = Path(data_dir) / "val"
-
-    if not val_dir.exists():
-        print(f"[ERROR] Validation directory not found: {val_dir}")
-        sys.exit(1)
-
+    if not data_dir:
+        raise ValueError("Provide the local evaluation dataset with --data_dir")
+    split_dir = Path(data_dir) / split
+    if not split_dir.is_dir() or sorted(path.name for path in split_dir.iterdir() if path.is_dir()) != sorted(class_names):
+        raise ValueError(f"The {split} directory must contain all classes in the model bundle")
     val_ds = keras.utils.image_dataset_from_directory(
-        val_dir,
-        image_size=(image_size, image_size),
-        batch_size=batch_size,
-        label_mode="int",
-        shuffle=False,
+        split_dir, class_names=class_names, image_size=(height, width),
+        batch_size=batch_size, label_mode="int", shuffle=False,
     )
-
-    if class_names is None:
-        class_names = val_ds.class_names
 
     num_classes = len(class_names)
     print(f"[*] Evaluating {num_classes} classes\n")
 
     # ─── Run Predictions ──────────────────────────────────────────────
-    print("[*] Running predictions on validation set...")
+    print(f"[*] Running predictions on the {split} split...")
 
     all_labels = []
     all_preds = []
     all_probs = []
 
     for images, labels in val_ds:
-        probs = model.predict(images, verbose=0)
+        probs = model(images, training=False).numpy()
         preds = np.argmax(probs, axis=1)
         all_labels.extend(labels.numpy())
         all_preds.extend(preds)
@@ -114,7 +84,7 @@ def evaluate(
     # ─── Overall Accuracy ─────────────────────────────────────────────
     overall_accuracy = np.mean(all_labels == all_preds)
     print(f"\n{'=' * 70}")
-    print(f"  OVERALL VALIDATION ACCURACY: {overall_accuracy * 100:.2f}%")
+    print(f"  OVERALL EVALUATION ACCURACY: {overall_accuracy * 100:.2f}%")
     print(f"{'=' * 70}")
 
     # ─── Top-5 Accuracy ───────────────────────────────────────────────
@@ -215,6 +185,8 @@ def evaluate(
     report = {
         "timestamp": datetime.now().isoformat(),
         "model_path": str(model_path),
+        "model_version": model_version,
+        "split": split,
         "model_size_mb": round(model_path.stat().st_size / 1e6, 2),
         "overall_accuracy": round(float(overall_accuracy), 4),
         "top5_accuracy": round(float(top5_accuracy), 4),
@@ -372,7 +344,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="PlantIQ CNN Evaluator")
     parser.add_argument("--model_dir", type=str, default=None)
     parser.add_argument("--data_dir", type=str, default=None)
-    parser.add_argument("--image_size", type=int, default=224)
+    parser.add_argument("--image_size", type=int)
+    parser.add_argument("--split", choices=("test", "val"), default="test")
     parser.add_argument("--batch_size", type=int, default=32)
     args = parser.parse_args()
 
@@ -381,4 +354,5 @@ if __name__ == "__main__":
         data_dir=args.data_dir,
         image_size=args.image_size,
         batch_size=args.batch_size,
+        split=args.split,
     )

@@ -16,7 +16,7 @@ PlantIQ is a Python backend for commercial nurseries. It connects an existing pl
 | **Digital twin** | Reconstructs lifecycle and observation history as of a chosen time. Shows measured growth from recorded height and stem diameter. Missing evidence remains visible. |
 | **Propagation traceability** | Records mother plant, rootstock, and scion links with supporting evidence. The API returns direct sources and descendants and rejects cycles and cross-nursery links. |
 | **Scouting** | Ranks a supplied shortlist by missing or oldest recorded inspection and points back to the supporting observation. |
-| **Image classification** | Validates uploads and returns an uncalibrated image candidate when the bundled model can provide one. It abstains for an unavailable model, unsupported reported crop, or crop mismatch. |
+| **Image classification** | Validates uploads and can return an uncalibrated image candidate from a configured PlantIQ-trained model. It abstains for an unavailable model, unsupported reported crop, or crop mismatch. |
 | **Nursery analytics** | Existing endpoints cover environment, grafting, workforce, resources, forecasts, finance, and anomalies. Several rely on prototype models or heuristic inputs. |
 
 ## See it in action
@@ -108,10 +108,14 @@ npm install --prefix .venv/pg-test --no-audit --no-fund @electric-sql/pglite@0.6
 node tests/lifecycle_migration.mjs .venv/pg-test
 ```
 
-The latest local verification passed **16 automated tests**, both operational migrations, and a scouting check for **100 candidates in a 100,000-plant fixture**. The FastAPI health check and a bundled classifier smoke test also passed. These checks exercise local code and fixtures. Hosted Supabase validation and nursery-field model evaluation remain open.
+Local checks exercise HTTP contracts, both operational migrations, and scouting with **100 candidates in a 100,000-plant fixture**. Hosted Supabase validation and nursery-field model evaluation remain open.
+
+## Model ownership
+
+PlantIQ runs project-trained models locally. The image training pipeline starts with random weights and reads a local dataset. Enable inference by configuring an evaluated PlantIQ bundle with `PLANTIQ_VISION_MODEL_DIR`. See [local model training](docs/LOCAL_MODEL_TRAINING.md).
 
 ## Project status
 
-PlantIQ currently ships the operational backend and APIs. The React files in [`frontend/src`](frontend/src/) are integration components. The bundled image classifier lacks walnut coverage, and predictive digital twins, offline field workflows, and hardware integrations remain on the roadmap.
+PlantIQ currently ships the operational backend and APIs. The React files in [`frontend/src`](frontend/src/) are integration components. Walnut image classification requires a project-trained model and field validation. Predictive digital twins, offline field workflows, and hardware integrations remain on the roadmap.
 
 [Implementation tracker](docs/IMPLEMENTATION_STATUS.md) · [Architecture assessment](docs/ARCHITECTURE_ASSESSMENT.md) · [VPS deployment guide](deployment/vps/README.md)

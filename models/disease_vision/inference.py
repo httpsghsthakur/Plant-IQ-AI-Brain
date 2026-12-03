@@ -4,6 +4,8 @@ import logging
 from math import isfinite
 from threading import Lock
 
+import config
+
 logger = logging.getLogger(__name__)
 
 
@@ -30,6 +32,8 @@ class UnifiedVisionService:
 
     def _init_tf(self):
         with self._load_lock:
+            if not config.VISION_MODEL_DIR:
+                return None
             if not self._load_attempted:
                 self._load_attempted = True
                 try:

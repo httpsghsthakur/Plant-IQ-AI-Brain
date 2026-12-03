@@ -270,6 +270,8 @@ class FinancialModel:
                 continue
 
             current_avg = variety_sales["unit_price"].mean()
+            if pd.isna(current_avg) or current_avg <= 0:
+                continue
             base_price = np.mean(variety["price_range"])
 
             # Demand-supply factor

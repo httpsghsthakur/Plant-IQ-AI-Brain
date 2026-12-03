@@ -17,7 +17,7 @@ async def profit_loss_report(ctx: AuthenticatedNurseryRequest = Depends(), month
     """Generate Profit & Loss report."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.financial.get_profit_loss(
         data["sales"], data["expense"], months
     )
@@ -29,7 +29,7 @@ async def cashflow_forecast(ctx: AuthenticatedNurseryRequest = Depends(), months
     """Forecast cash flow."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.financial.forecast_cashflow(
         data["sales"], data["expense"], months_ahead
     )
@@ -41,7 +41,7 @@ async def optimize_costs(ctx: AuthenticatedNurseryRequest = Depends()):
     """Identify cost optimization opportunities."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.financial.optimize_costs(data["expense"])
 
 
@@ -51,7 +51,7 @@ async def recommend_pricing(ctx: AuthenticatedNurseryRequest = Depends()):
     """Generate dynamic pricing recommendations."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"recommendations": model_service.financial.recommend_pricing(
         data["sales"], data["plant_inventory"]
     )}

@@ -98,17 +98,39 @@ def compute_daily_aggregates(sensor_df: pd.DataFrame) -> pd.DataFrame:
 
 def get_irrigation_features(sensor_df: pd.DataFrame, zone_id: str) -> Dict:
     """Extract features relevant for irrigation scheduling."""
+    if sensor_df is None or sensor_df.empty:
+        return {
+            "current_moisture": 50.0,
+            "moisture_trend": 0.0,
+            "avg_temp_24h": 23.0,
+            "total_rainfall_24h": 0.0,
+            "humidity_avg": 65.0,
+            "evaporation_estimate": 0.0,
+        }
     df = sensor_df[sensor_df["zone_id"] == zone_id].copy()
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    if df.empty:
+        return {
+            "current_moisture": 50.0,
+            "moisture_trend": 0.0,
+            "avg_temp_24h": 23.0,
+            "total_rainfall_24h": 0.0,
+            "humidity_avg": 65.0,
+            "evaporation_estimate": 0.0,
+        }
+    df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
 
     # Last 24 hours
     latest = df.sort_values("timestamp").tail(24)
+    avg_temp = float(pd.to_numeric(latest["temperature"], errors="coerce").mean() or 23.0)
+    hum_avg = float(pd.to_numeric(latest["humidity"], errors="coerce").mean() or 65.0)
+    rain_sum = float(pd.to_numeric(latest["rainfall_mm"], errors="coerce").sum() or 0.0)
+    diff_mean = pd.to_numeric(latest["soil_moisture"], errors="coerce").diff().mean() if len(latest) > 1 else 0.0
 
     return {
-        "current_moisture": latest["soil_moisture"].iloc[-1] if len(latest) > 0 else 50,
-        "moisture_trend": latest["soil_moisture"].diff().mean() if len(latest) > 1 else 0,
-        "avg_temp_24h": latest["temperature"].mean(),
-        "total_rainfall_24h": latest["rainfall_mm"].sum(),
-        "humidity_avg": latest["humidity"].mean(),
-        "evaporation_estimate": max(0, latest["temperature"].mean() * 0.1 - latest["humidity"].mean() * 0.05),
+        "current_moisture": float(latest["soil_moisture"].iloc[-1]) if len(latest) > 0 and not pd.isna(latest["soil_moisture"].iloc[-1]) else 50.0,
+        "moisture_trend": 0.0 if pd.isna(diff_mean) else float(diff_mean),
+        "avg_temp_24h": avg_temp,
+        "total_rainfall_24h": rain_sum,
+        "humidity_avg": hum_avg,
+        "evaporation_estimate": max(0.0, avg_temp * 0.1 - hum_avg * 0.05),
     }

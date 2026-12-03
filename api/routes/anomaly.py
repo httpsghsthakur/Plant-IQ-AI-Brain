@@ -17,7 +17,7 @@ async def sensor_anomalies(ctx: AuthenticatedNurseryRequest = Depends()):
     """Detect anomalies in sensor readings."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"anomalies": model_service.anomaly.detect_sensor_anomalies(data["sensor"])}
 
 
@@ -27,7 +27,7 @@ async def worker_anomalies(ctx: AuthenticatedNurseryRequest = Depends()):
     """Detect unusual worker activity patterns."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"anomalies": model_service.anomaly.detect_worker_anomalies(
         data["attendance"], data["task"]
     )}
@@ -39,7 +39,7 @@ async def inventory_anomalies(ctx: AuthenticatedNurseryRequest = Depends()):
     """Detect inventory consumption anomalies."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"anomalies": model_service.anomaly.detect_inventory_anomalies(data["inventory"])}
 
 
@@ -49,7 +49,7 @@ async def anomaly_report(ctx: AuthenticatedNurseryRequest = Depends()):
     """Get comprehensive anomaly report."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.anomaly.get_anomaly_report(
         data["sensor"], data["attendance"],
         data["task"], data["inventory"],

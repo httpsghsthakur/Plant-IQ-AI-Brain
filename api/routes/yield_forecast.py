@@ -19,7 +19,7 @@ async def forecast_production(ctx: AuthenticatedNurseryRequest = Depends(), days
     from services.data_service import data_service
     from datetime import datetime, timedelta
     
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     raw_forecast = model_service.yield_forecast.forecast_production(data["plant_inventory"], days_ahead)
     
     # Adapt robust ML model output into timeseries format required by frontend React graphing components
@@ -42,7 +42,7 @@ async def demand_supply_analysis(ctx: AuthenticatedNurseryRequest = Depends(), m
     """Analyze demand-supply gap."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.yield_forecast.analyze_demand_supply(
         data["plant_inventory"], data["sales"], months
     )
@@ -54,5 +54,5 @@ async def quality_forecast(ctx: AuthenticatedNurseryRequest = Depends()):
     """Predict quality grade distribution."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.yield_forecast.predict_quality(data["plant_inventory"])

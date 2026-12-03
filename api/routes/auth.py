@@ -62,7 +62,7 @@ async def verify_token(
         await audit_service.log_auth_event(
             user_id=user.id,
             action="token_verify",
-            ip=getattr(request.state, "client_ip", "unknown"),
+            ip_address=getattr(request.state, "client_ip", "unknown"),
             user_agent=request.headers.get("User-Agent", ""),
             success=True,
             details={"method": "bearer_token"},
@@ -91,7 +91,7 @@ async def logout(
         await audit_service.log_auth_event(
             user_id=user.id,
             action="logout",
-            ip=getattr(request.state, "client_ip", "unknown"),
+            ip_address=getattr(request.state, "client_ip", "unknown"),
             user_agent=request.headers.get("User-Agent", ""),
             success=True,
             details={},

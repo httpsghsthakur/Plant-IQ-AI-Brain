@@ -16,6 +16,7 @@ venv.bak/
 # Project specifics
 scratch/
 training_data/
+training_output/
 data/generated/
 data/*.zip
 data/plantvillage_extracted/

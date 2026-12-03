@@ -7,7 +7,7 @@ import pandas as pd
 import joblib
 from pathlib import Path
 from datetime import datetime, timedelta
-from typing import Dict, List
+from typing import Dict, List, Optional
 import sys
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
@@ -65,13 +65,24 @@ class ResourceOptimizationModel:
             self.item_patterns = {}
             return False
 
+    def _resolve_zones(self, df: Optional[pd.DataFrame]) -> List[Dict]:
+        zones = list(config.ZONES)
+        known = {z["id"] for z in zones}
+        if df is not None and not df.empty and "zone_id" in df.columns:
+            for zid in df["zone_id"].dropna().unique():
+                z_str = str(zid).strip()
+                if z_str and z_str not in known:
+                    zones.append({"id": z_str, "name": f"Zone {z_str[-4:]}", "capacity": 500})
+                    known.add(z_str)
+        return zones
+
     def optimize_water(self, sensor_df: pd.DataFrame, inventory_df: pd.DataFrame) -> List[Dict]:
         """Generate optimized water usage recommendations per zone."""
         results = []
         total_current = 0
         total_optimized = 0
 
-        for zone in config.ZONES:
+        for zone in self._resolve_zones(sensor_df):
             zone_id = zone["id"]
             feats = compute_water_usage_features(sensor_df, zone_id)
 
@@ -151,7 +162,9 @@ class ResourceOptimizationModel:
     def get_fertilizer_plan(self, plant_df: pd.DataFrame) -> List[Dict]:
         """Generate fertilizer plan for all zones."""
         plans = []
-        for zone in config.ZONES:
+        if plant_df is None or plant_df.empty:
+            return plans
+        for zone in self._resolve_zones(plant_df):
             zone_id = zone["id"]
             needs = compute_fertilizer_needs(plant_df, zone_id)
 

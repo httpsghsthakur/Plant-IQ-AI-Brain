@@ -9,10 +9,16 @@ from typing import Dict, List, Tuple
 
 def compute_sensor_baselines(sensor_df: pd.DataFrame, lookback_days: int = 30) -> Dict:
     """Compute baseline statistics per zone per sensor type."""
+    if sensor_df is None or sensor_df.empty:
+        return {}
     df = sensor_df.copy()
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
-    cutoff = df["timestamp"].max() - pd.Timedelta(days=lookback_days)
-    recent = df[df["timestamp"] >= cutoff]
+    df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
+    max_ts = df["timestamp"].max()
+    if pd.isna(max_ts):
+        recent = df
+    else:
+        cutoff = max_ts - pd.Timedelta(days=lookback_days)
+        recent = df[df["timestamp"] >= cutoff]
 
     baselines = {}
     sensor_cols = ["temperature", "humidity", "soil_moisture", "light_intensity", "soil_ph",
@@ -23,16 +29,17 @@ def compute_sensor_baselines(sensor_df: pd.DataFrame, lookback_days: int = 30) -
         baselines[zone_id] = {}
         for col in sensor_cols:
             if col in zone_data.columns:
-                values = zone_data[col].dropna()
+                values = pd.to_numeric(zone_data[col], errors="coerce").dropna()
                 if len(values) > 0:
+                    std_val = values.std()
                     baselines[zone_id][col] = {
-                        "mean": round(values.mean(), 2),
-                        "std": round(values.std(), 2),
-                        "min": round(values.min(), 2),
-                        "max": round(values.max(), 2),
-                        "q25": round(values.quantile(0.25), 2),
-                        "q75": round(values.quantile(0.75), 2),
-                        "iqr": round(values.quantile(0.75) - values.quantile(0.25), 2),
+                        "mean": round(float(values.mean()), 2),
+                        "std": round(0.0 if pd.isna(std_val) else float(std_val), 2),
+                        "min": round(float(values.min()), 2),
+                        "max": round(float(values.max()), 2),
+                        "q25": round(float(values.quantile(0.25)), 2),
+                        "q75": round(float(values.quantile(0.75)), 2),
+                        "iqr": round(float(values.quantile(0.75) - values.quantile(0.25)), 2),
                     }
 
     return baselines
@@ -106,8 +113,10 @@ def detect_stuck_sensors(sensor_df: pd.DataFrame, min_window: int = 12) -> List[
 
 def compute_worker_baseline(attendance_df: pd.DataFrame, task_df: pd.DataFrame) -> Dict:
     """Compute baseline worker behavior patterns."""
+    if attendance_df is None or attendance_df.empty:
+        return {}
     att = attendance_df.copy()
-    att["date"] = pd.to_datetime(att["date"])
+    att["date"] = pd.to_datetime(att["date"], errors="coerce")
 
     baselines = {}
     for wid in att["worker_id"].unique():
@@ -115,11 +124,12 @@ def compute_worker_baseline(attendance_df: pd.DataFrame, task_df: pd.DataFrame) 
         present = worker_att[worker_att["status"] == "present"]
 
         if len(present) > 0:
+            std_hours = present["work_hours"].std()
             baselines[wid] = {
-                "avg_hours": round(present["work_hours"].mean(), 2),
-                "std_hours": round(present["work_hours"].std(), 2),
+                "avg_hours": round(float(present["work_hours"].mean()), 2),
+                "std_hours": round(0.0 if pd.isna(std_hours) else float(std_hours), 2),
                 "absence_rate": round(1 - len(present) / max(1, len(worker_att)), 4),
-                "avg_overtime": round(present["overtime_hours"].mean(), 2),
+                "avg_overtime": round(float(present["overtime_hours"].mean()), 2),
             }
 
     return baselines

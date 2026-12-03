@@ -17,7 +17,7 @@ async def analyze_worker(worker_id: str, ctx: AuthenticatedNurseryRequest = Depe
     """Get performance scorecard for a specific worker."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.worker.get_worker_scorecard(
         data["attendance"], data["task"], worker_id, period_days
     )
@@ -29,7 +29,7 @@ async def analyze_all_workers(ctx: AuthenticatedNurseryRequest = Depends(), peri
     """Get performance scores for all workers."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     scores = model_service.worker.get_all_scores(
         data["attendance"], data["task"], period_days
     )
@@ -42,7 +42,7 @@ async def predict_absenteeism(ctx: AuthenticatedNurseryRequest = Depends()):
     """Predict workers likely to be absent."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"predictions": model_service.worker.predict_absenteeism(data["attendance"])}
 
 
@@ -53,7 +53,7 @@ async def detect_burnout(ctx: AuthenticatedNurseryRequest = Depends()):
     """Detect workers at risk of burnout."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"worker_predictions": model_service.worker.detect_burnout_risks(
         data["attendance"], data["task"]
     )}
@@ -65,7 +65,7 @@ async def analyze_workload(ctx: AuthenticatedNurseryRequest = Depends(), period_
     """Analyze and recommend workload balancing."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return model_service.worker.get_workload_balance(data["task"], period_days)
 
 
@@ -75,7 +75,7 @@ async def training_needs(ctx: AuthenticatedNurseryRequest = Depends()):
     """Identify worker training needs."""
     from services.model_service import model_service
     from services.data_service import data_service
-    data = data_service.load_nursery_data(nursery_id)
+    data = data_service.load_nursery_data(nursery_id, token=ctx.token)
     return {"needs": model_service.worker.get_training_needs(
         data["task"], data["graft"]
     )}

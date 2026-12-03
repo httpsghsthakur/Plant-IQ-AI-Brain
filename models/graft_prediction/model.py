@@ -187,12 +187,18 @@ class GraftPredictionModel:
 
     def get_worker_method_analysis(self, graft_df: pd.DataFrame) -> List[Dict]:
         """Analyze each worker's performance per grafting method."""
+        if graft_df is None or graft_df.empty or "worker_id" not in graft_df.columns:
+            return []
         results = []
         worker_ids = graft_df["worker_id"].unique()
 
         for wid in worker_ids:
             worker_rows = graft_df[graft_df["worker_id"] == wid]
-            worker_name = worker_rows["worker_name"].iloc[0]
+            worker_name = (
+                worker_rows["worker_name"].iloc[0]
+                if "worker_name" in worker_rows.columns and len(worker_rows) > 0
+                else str(wid)
+            )
 
             for method in config.GRAFT_METHODS:
                 stats = compute_worker_graft_stats(graft_df, wid, method)
@@ -225,7 +231,24 @@ class GraftPredictionModel:
                                    grafts_needed: int = 20,
                                    method: str = None) -> Dict:
         """Optimize worker-method assignments for a batch of grafts."""
+        if graft_df is None or graft_df.empty or "worker_id" not in graft_df.columns:
+            return BatchOptimization(
+                assignments=[],
+                expected_success_rate=0.0,
+                improvement_over_random="+0.0% vs random assignment",
+                total_grafts=0,
+                estimated_cost_savings="₹0 from reduced failures",
+            ).model_dump()
+
         worker_ids = graft_df["worker_id"].unique()
+        if len(worker_ids) == 0:
+            return BatchOptimization(
+                assignments=[],
+                expected_success_rate=0.0,
+                improvement_over_random="+0.0% vs random assignment",
+                total_grafts=0,
+                estimated_cost_savings="₹0 from reduced failures",
+            ).model_dump()
         methods = [method] if method else config.GRAFT_METHODS
 
         # Build worker-method success matrix

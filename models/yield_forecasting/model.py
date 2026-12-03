@@ -179,7 +179,8 @@ class YieldForecastingModel:
 
         improvement_potential = []
         grade_dist = quality.get("grade_distribution", {})
-        total = quality.get("total_plants", 1)
+        total_plants = int(quality.get("total_plants", 0))
+        denom = max(1, total_plants)
 
         b_count = grade_dist.get("B", 0)
         c_count = grade_dist.get("C", 0)
@@ -202,11 +203,11 @@ class YieldForecastingModel:
             })
 
         return QualityDistribution(
-            total_plants=total,
+            total_plants=total_plants,
             distribution={
                 grade: {
                     "count": count,
-                    "percentage": f"{count/total*100:.1f}%",
+                    "percentage": f"{count/denom*100:.1f}%",
                     "avg_revenue": f"₹{int(config.AVG_PLANT_PRICE * {'A+': 1.3, 'A': 1.0, 'B': 0.75, 'C': 0.5}.get(grade, 1)):,}",
                 }
                 for grade, count in grade_dist.items()

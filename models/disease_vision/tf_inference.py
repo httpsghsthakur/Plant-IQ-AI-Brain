@@ -5,11 +5,10 @@ Mirrors the PyTorch DiseaseVisionService interface for seamless integration.
 """
 import io
 import os
-import json
-import hashlib
 from pathlib import Path
 
 import config
+from models.disease_vision.local_artifact import read_bundle
 
 import numpy as np
 
@@ -85,7 +84,6 @@ class TFDiseaseVisionService:
     def __init__(self):
         self.model = None
         self.class_names = None
-        self.class_mapping = None
         self.model_loaded = False
         self.image_size = 224
 
@@ -98,54 +96,23 @@ class TFDiseaseVisionService:
             print("[WARN] TensorFlow not available. TF inference disabled.")
             return False
 
-        model_dir = config.MODELS_DIR / "disease_vision_tf"
-
-        # Try best model first, then final
-        model_path = model_dir / "best_model.keras"
-        if not model_path.exists():
-            model_path = model_dir / "final_model.keras"
-
-        if not model_path.exists():
-            print(f"[WARN] TF model not found at {model_dir}")
+        if not config.VISION_MODEL_DIR:
             return False
 
         try:
-            # Set thread constraints on TensorFlow to keep memory overhead minimal on CPU (Render)
-            tf.config.threading.set_intra_op_parallelism_threads(1)
-            tf.config.threading.set_inter_op_parallelism_threads(1)
-
-            self.model = keras.models.load_model(str(model_path))
-            with model_path.open("rb") as artifact:
-                self.model_version = hashlib.file_digest(artifact, "sha256").hexdigest()
-            model_size = model_path.stat().st_size / 1e6
-            print(f"[OK] TF EfficientNetB0 model loaded ({model_size:.1f} MB)")
-            
-            # Proactively collect garbage to clean up memory overhead from model compilation/loading
-            import gc
-            gc.collect()
-        except Exception as e:
-            print(f"[ERROR] Failed to load TF model: {e}")
+            model_path, class_names, model_version = read_bundle(Path(config.VISION_MODEL_DIR))
+            model = keras.models.load_model(str(model_path), compile=False)
+            _, height, width, channels = model.input_shape
+            if height is None or height != width or channels != 3 or model.output_shape[-1] != len(class_names):
+                raise ValueError("Model shape does not match the PlantIQ image classifier")
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            print(f"[WARN] Local image bundle could not be loaded: {exc}")
             return False
 
-        # Load class mapping
-        mapping_path = model_dir / "class_mapping.json"
-        if mapping_path.exists():
-            with open(mapping_path) as f:
-                self.class_mapping = json.load(f)
-            
-            # Support both flat list format and nested dict metadata format
-            self.class_names = []
-            for i in range(len(self.class_mapping)):
-                item = self.class_mapping[str(i)]
-                if isinstance(item, dict):
-                    self.class_names.append(item.get("class_name", f"class_{i}"))
-                else:
-                    self.class_names.append(str(item))
-            print(f"[OK] Loaded {len(self.class_names)} class labels")
-        else:
-            print("[WARN] Class mapping not found. Using numeric indices.")
-            self.class_names = [str(i) for i in range(36)]
-
+        self.model = model
+        self.class_names = class_names
+        self.model_version = model_version
+        self.image_size = height
         self.model_loaded = True
         return True
 

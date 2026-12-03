@@ -543,12 +543,19 @@ export async function pairBluetoothMachine(params: {
   }, 2, 250);
   params.onStatus?.('GATT server connected');
 
-  let characteristic: BluetoothRemoteGATTCharacteristic | null = null;
+  let characteristic: {
+    writeValueWithoutResponse?: (value: BufferSource) => Promise<void>;
+    writeValue: (value: BufferSource) => Promise<void>;
+    startNotifications?: () => Promise<unknown>;
+    stopNotifications?: () => Promise<unknown>;
+    addEventListener?: (type: string, listener: EventListenerOrEventListenerObject) => void;
+    removeEventListener?: (type: string, listener: EventListenerOrEventListenerObject) => void;
+  } | null = null;
 
   for (const profile of BLE_PROFILES) {
     try {
       params.onStatus?.(`Looking for service ${profile.serviceUuid}`);
-      const service = await retry(
+      const service: any = await retry(
         () => server.getPrimaryService(profile.serviceUuid),
         3,
         350,

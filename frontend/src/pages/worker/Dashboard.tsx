@@ -245,7 +245,11 @@ export default function WorkerDashboard({ user, onScan }: { user: UserProfile; o
         .eq('id', taskId);
       
       if (error) throw error;
-      fetchStats(); // Update stats and list
+      setAssignedTasks(prev => prev.filter(t => t.id !== taskId));
+      setStats(prev => ({
+        ...prev,
+        pendingTasks: Math.max(0, prev.pendingTasks - 1),
+      }));
     } catch (err) {
       console.error('Error completing task:', err);
     }

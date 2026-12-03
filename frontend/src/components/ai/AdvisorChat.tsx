@@ -17,6 +17,12 @@ const AdvisorChat: React.FC = () => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const handleToggle = () => setIsOpen((prev) => !prev);
+    window.addEventListener("toggle-advisor-chat", handleToggle);
+    return () => window.removeEventListener("toggle-advisor-chat", handleToggle);
+  }, []);
+
+  useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }

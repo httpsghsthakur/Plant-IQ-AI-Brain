@@ -21,23 +21,32 @@
 
 @layer base {
   body {
-    @apply bg-[#050505] text-zinc-100 antialiased selection:bg-primary-500/30 selection:text-white;
+    @apply bg-[#09090b] text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-white font-sans;
   }
   
   h1, h2, h3, h4 {
-    @apply tracking-tight font-serif;
+    @apply tracking-tight font-sans;
   }
 }
 
-/* Palantir-grade glassmorphism */
+/* SaaS surface tokens */
+.saas-card {
+  @apply bg-zinc-900/70 border border-white/[0.07] rounded-2xl backdrop-blur-xl shadow-lg shadow-black/20;
+}
+
+.saas-card-hover {
+  @apply transition-all duration-200 hover:border-emerald-500/30 hover:bg-zinc-900/90 hover:-translate-y-0.5;
+}
+
+/* Glassmorphism */
 .glass {
   @apply bg-white/5 backdrop-blur-2xl border border-white/10;
 }
 
 .glass-dark {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(40px) saturate(1.4);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(15, 15, 18, 0.72);
+  backdrop-filter: blur(24px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .card-shadow {

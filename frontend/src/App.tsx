@@ -21,10 +21,16 @@ const AdvisorChat = lazy(() => import("./components/ai/AdvisorChat"));
 const BackendStatusIndicator = lazy(() => import("./components/BackendStatusIndicator"));
 
 const LoadingScreen = () => (
-  <div className="flex items-center justify-center h-screen bg-stone-50">
+  <div className="flex items-center justify-center h-screen bg-[#09090b] text-zinc-100">
     <div className="flex flex-col items-center gap-4">
-      <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-      <p className="text-stone-500 font-medium animate-pulse">Loading PlantIQ...</p>
+      <div className="relative flex items-center justify-center">
+        <div className="w-11 h-11 border-2 border-emerald-500/20 rounded-full" />
+        <div className="w-11 h-11 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin absolute" />
+      </div>
+      <div className="text-center">
+        <p className="text-sm font-semibold tracking-tight text-white">PlantIQ</p>
+        <p className="text-xs text-zinc-500 mt-0.5">Initializing workspace...</p>
+      </div>
     </div>
   </div>
 );

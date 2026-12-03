@@ -1,10 +1,11 @@
 import axios from 'axios';
+import { supabase, isSupabaseConfigured } from './supabase';
 
-// The AI Brain is the hub for all local PlantIQ Machine Learning insights
+// Local PlantIQ AI Brain API (uses Vite proxy '/api' in dev unless overridden)
 const AI_BRAIN_URL =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) ||
   (typeof process !== 'undefined' && process.env?.REACT_APP_API_URL) ||
-  'http://localhost:8000/api';
+  '/api';
 
 const aiBrainApi = axios.create({
   baseURL: AI_BRAIN_URL,
@@ -15,25 +16,26 @@ const aiBrainApi = axios.create({
 
 /**
  * STRICT INTEGRATION RULES:
- * 1. Multi-Tenancy: Fetch nursery_id from session and append to query.
+ * 1. Multi-Tenancy: Append nursery_id from session/storage to query params.
  * 2. Security: Append Supabase JWT to Authorization header.
  */
 aiBrainApi.interceptors.request.use(
-  (config) => {
-    // 1. Get Nursery ID (Assuming it's stored in localStorage or from a global state)
+  async (config) => {
     const nursery_id = localStorage.getItem('plantiq_nursery_id');
-    
     if (nursery_id) {
       config.params = {
         ...config.params,
-        nursery_id: nursery_id,
+        nursery_id,
       };
     }
 
-    // 2. Get Supabase Auth Token
-    const supabaseToken = localStorage.getItem('sb-token'); // Update based on your Supabase client config
-    if (supabaseToken) {
-      config.headers.Authorization = `Bearer ${supabaseToken}`;
+    let token = localStorage.getItem('sb-token');
+    if (!token && isSupabaseConfigured) {
+      const { data } = await supabase.auth.getSession();
+      token = data?.session?.access_token || null;
+    }
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
     }
 
     return config;
@@ -45,26 +47,59 @@ export default aiBrainApi;
 
 // --- API Methods ---
 
+export const getHealthStatus = async () => {
+  const response = await aiBrainApi.get('/health');
+  return response.data;
+};
+
+export const getModelsStatus = async () => {
+  const response = await aiBrainApi.get('/ai/models/status');
+  return response.data;
+};
+
+export const getCurrentProfile = async () => {
+  const response = await aiBrainApi.get('/auth/me');
+  return response.data;
+};
+
 export const getDashboardSummary = async () => {
-    const response = await aiBrainApi.get('/ai/dashboard');
-    return response.data;
+  const response = await aiBrainApi.get('/ai/dashboard');
+  return response.data;
 };
 
 export const getEnvironmentalAnalytics = async () => {
-    const response = await aiBrainApi.get('/ai/analyze/environment');
-    return response.data;
+  const response = await aiBrainApi.get('/ai/analyze/environment');
+  return response.data;
 };
 
 export const getFinancialReport = async () => {
-    const response = await aiBrainApi.get('/ai/analyze/financials');
-    return response.data;
+  const response = await aiBrainApi.get('/ai/analyze/financials');
+  return response.data;
 };
 
 export const sendChatQuery = async (query) => {
-    const nursery_id = localStorage.getItem('plantiq_nursery_id');
-    const response = await aiBrainApi.post('/ai/chat', { 
-        query, 
-        nursery_id 
-    });
-    return response.data;
+  const nursery_id = localStorage.getItem('plantiq_nursery_id');
+  const response = await aiBrainApi.post('/ai/chat', {
+    query,
+    nursery_id,
+  });
+  return response.data;
+};
+
+export const classifyPlantImage = async (file, crop = '') => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const params = {};
+  if (crop) params.crop = crop;
+  const response = await aiBrainApi.post('/ai/vision/disease', formData, {
+    params,
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+};
+
+export const getPlantTwin = async (nurseryId, plantId, asOf = '') => {
+  const params = asOf ? { as_of: asOf } : {};
+  const response = await aiBrainApi.get(`/nurseries/${nurseryId}/plants/${plantId}/digital-twin`, { params });
+  return response.data;
 };

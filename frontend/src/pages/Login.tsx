@@ -160,7 +160,7 @@ export default function Login() {
       </div>
 
       {/* Right Side - Auth Form */}
-      <div className="lg:w-1/2 flex items-start lg:items-center justify-center px-4 py-5 sm:px-6 sm:py-8 lg:p-24 bg-white relative">
+      <div className="lg:w-1/2 flex items-start lg:items-center justify-center px-4 py-5 sm:px-6 sm:py-8 lg:p-24 bg-white text-stone-900 relative">
         <motion.div 
           layout
           initial={{ opacity: 0, y: 20 }}
@@ -233,14 +233,29 @@ export default function Login() {
                 <div className="space-y-2">
                   <label className="text-sm font-bold text-stone-700 ml-1">Full Name</label>
                   <div className="relative">
-                    <Mail className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-stone-400" />
+                    <User className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-stone-400" />
                     <input 
                       type="text"
                       required
                       placeholder="John Doe"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      className="w-full pl-12 pr-4 py-4 bg-stone-50 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
+                      className="w-full pl-12 pr-4 py-4 bg-stone-50 text-stone-900 placeholder:text-stone-400 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-stone-700 ml-1">Phone Number</label>
+                  <div className="relative">
+                    <Phone className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-stone-400" />
+                    <input 
+                      type="tel"
+                      required
+                      placeholder="+91 98765 43210"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="w-full pl-12 pr-4 py-4 bg-stone-50 text-stone-900 placeholder:text-stone-400 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
                     />
                   </div>
                 </div>
@@ -267,7 +282,7 @@ export default function Login() {
                           placeholder="Enter Nursery ID to join"
                           value={nurseryId}
                           onChange={(e) => setNurseryId(e.target.value)}
-                          className="w-full pl-12 pr-4 py-4 bg-stone-50 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
+                          className="w-full pl-12 pr-4 py-4 bg-stone-50 text-stone-900 placeholder:text-stone-400 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
                         />
                       </div>
                     </div>
@@ -284,7 +299,7 @@ export default function Login() {
                   placeholder="name@nursery.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-12 pr-4 py-4 bg-stone-50 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
+                  className="w-full pl-12 pr-4 py-4 bg-stone-50 text-stone-900 placeholder:text-stone-400 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
                 />
               </div>
             </div>
@@ -304,7 +319,7 @@ export default function Login() {
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-12 pr-4 py-4 bg-stone-50 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
+                  className="w-full pl-12 pr-4 py-4 bg-stone-50 text-stone-900 placeholder:text-stone-400 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
                 />
               </div>
             </div>

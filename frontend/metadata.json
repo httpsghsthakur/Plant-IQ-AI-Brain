@@ -1,0 +1,10 @@
+{
+  "name": " PlantIQ - Smart Walnut Nursery Management",
+  "description": "AI-powered platform for walnut cultivation management, featuring plant traceability, IoT monitoring, and disease detection.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation",
+    "serial"
+  ]
+}

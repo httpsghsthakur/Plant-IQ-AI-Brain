@@ -44,14 +44,6 @@ def verify_nursery_access(nursery_id: str, user: CurrentUser) -> str:
         return nursery_id
 
     # Standard tenant boundary check
-    if user.nursery_id is None:
-        logger.warning(
-            "Tenant isolation VIOLATION BYPASS: user=%s role=%s has no nursery_id assigned "
-            "but attempted to access nursery=%s. Bypassing because SUPABASE_SERVICE_ROLE_KEY is missing.",
-            user.id, user.role, nursery_id,
-        )
-        return nursery_id
-
     if user.nursery_id != nursery_id:
         logger.warning(
             "Tenant isolation VIOLATION: user=%s role=%s nursery=%s "

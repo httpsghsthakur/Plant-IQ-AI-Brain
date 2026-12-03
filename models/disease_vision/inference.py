@@ -1,178 +1,74 @@
-"""
-PlantIQ AI Brain - Unified Inference Service (TF Preferred, NumPy Fallback)
-Main vision service endpoint. Prefers TensorFlow EfficientNetB0, falls back to a 
-lightweight NumPy/PIL zero-shot colorimetric heuristic. No PyTorch dependency.
-"""
-import io
-import os
-import numpy as np
-from PIL import Image
-from pathlib import Path
-import config
+"""Route image classification to the bundled model or return an abstention."""
 
-# Match the 10 classes output by the fallback heuristic
-DISEASE_CLASSES = [
-    "Healthy",
-    "Walnut Blight",
-    "Crown Rot",
-    "Anthracnose",
-    "Powdery Mildew",
-    "Thousand Cankers Disease",
-    "Downy Leaf Spot",
-    "Deep Bark Canker",
-    "Branch Wilt",
-    "Crown Gall"
-]
+import logging
+from math import isfinite
+from threading import Lock
 
-DISEASE_TREATMENTS = {
-    "Healthy": "No treatment required. Maintain current environmental monitoring and soil nutrition balance.",
-    "Walnut Blight": "Apply copper-based fungicides immediately. Prune infected branches and ensure low humidity in the canopy via spacing.",
-    "Crown Rot": "Urgent: Reduce irrigation. Improve soil drainage and avoid pooling water around the plant base. Consider localized fungicide drench.",
-    "Anthracnose": "Remove and destroy infected foliage. Improve air circulation and apply organic neem oil or potassium bicarbonate.",
-    "Powdery Mildew": "Apply systematic fungicide or a mixture of baking soda and water. Increase sunlight exposure and maintain dry leaves.",
-    "Thousand Cankers Disease": "Control twig beetle vectors using approved insecticides. Immediately prune, remove, and destroy infected branches to prevent beetle spread. Do not transport walnut firewood.",
-    "Downy Leaf Spot": "Usually cosmetic and non-lethal. Rake and destroy fallen leaves in autumn to reduce spore load. Ensure good canopy spacing for air circulation.",
-    "Deep Bark Canker": "Keep trees vigorous through balanced fertilization and proper irrigation. Avoid over or under-watering. Prune heavily infected scaffold branches during dry summer months.",
-    "Branch Wilt": "Prune out diseased branches during dry summer months, cutting at least 1 foot below the dry/dead wood. Disinfect pruning tools after every cut. Keep trees well-watered to reduce stress.",
-    "Crown Gall": "Avoid wounding the lower trunk and root collar during mowing/weeding. If galls are detected early on young trees, surgically excise them and apply an approved chemical paint (e.g. Gallex)."
-}
+logger = logging.getLogger(__name__)
 
-class DiseaseVisionServiceNumPy:
-    """Lightweight Numpy-based fallback disease detection service."""
 
-    def __init__(self):
-        self.model_loaded = True
+def abstain(reason: str) -> dict:
+    return {
+        "primary_diagnosis": "Unknown",
+        "confidence_score": None,
+        "all_probabilities": [],
+        "bounding_box": None,
+        "diagnostic_status": "abstained",
+        "reason": reason,
+    }
 
-    def load_model(self) -> bool:
-        return True
 
-    def predict(self, file_bytes: bytes) -> dict:
-        """Runs the zero-shot colorimetric heuristic in pure NumPy/PIL."""
-        try:
-            image = Image.open(io.BytesIO(file_bytes)).convert("RGB")
-            # Resize and crop to 224x224
-            image = image.resize((256, 256))
-            left = (256 - 224) / 2
-            top = (256 - 224) / 2
-            right = (256 + 224) / 2
-            bottom = (256 + 224) / 2
-            image = image.crop((left, top, right, bottom))
-            
-            # Convert to numpy array in [0.0, 1.0] range
-            arr = np.array(image, dtype=np.float32) / 255.0
-            
-            # Compute mean over height and width channels
-            mean_rgb = arr.mean(axis=(0, 1)) # returns [r_mean, g_mean, b_mean]
-            
-            # Normalize with ImageNet stats
-            r = (mean_rgb[0] - 0.485) / 0.229
-            g = (mean_rgb[1] - 0.456) / 0.224
-            b = (mean_rgb[2] - 0.406) / 0.225
-            
-            # Heuristic logits mapping 10 classes
-            logits = np.zeros(len(DISEASE_CLASSES), dtype=np.float32)
-            
-            if g > max(r, b) + 0.3:
-                # Visually vibrant green leaf
-                logits[0] = 6.0  # Healthy
-            elif r > 1.2 and g > 1.2 and b > 1.2:
-                # White fuzz / washed out leaf
-                logits[4] = 6.0  # Powdery Mildew
-            elif g > r and g > b and r > b + 0.2 and b < 0.5:
-                # Yellowish-green leaves
-                logits[6] = 5.5  # Downy Leaf Spot
-            elif r > g and r > b:
-                # Reddish / brown symptoms
-                # If values are moderately dark, suggest bark/trunk canker or wilt
-                if (r + g + b) < 2.5:
-                    logits[7] = 5.5  # Deep Bark Canker (dark oozing)
-                    logits[8] = 4.5  # Branch Wilt (peeling dark bark)
-                else:
-                    logits[1] = 5.8  # Walnut Blight (necrotic spots)
-                    logits[3] = 4.2  # Anthracnose (brown leaf blotches)
-            else:
-                # Dark decay / ambiguous root or wilting symptoms
-                if (r + g + b) < 1.5:
-                    logits[2] = 5.8  # Crown Rot (decayed root collar)
-                    logits[9] = 4.8  # Crown Gall (swollen wood growths)
-                else:
-                    logits[5] = 5.5  # Thousand Cankers Disease (yellowing/wilting branches)
-            
-            # Slightly randomize to prevent rigid output percentages
-            logits += np.random.normal(0.0, 0.3, size=len(DISEASE_CLASSES))
-            
-            # Softmax
-            exp_logits = np.exp(logits - np.max(logits))
-            probabilities = exp_logits / np.sum(exp_logits)
-            
-            # Format results
-            results = [
-                {"disease": DISEASE_CLASSES[i], "probability": float(probabilities[i])}
-                for i in range(len(DISEASE_CLASSES))
-            ]
-            results.sort(key=lambda x: x["probability"], reverse=True)
-            primary_diagnosis = results[0]
-            
-            return {
-                "primary_diagnosis": primary_diagnosis["disease"],
-                "confidence_score": primary_diagnosis["probability"],
-                "crop_type": "Walnut",
-                "treatment_recommendation": DISEASE_TREATMENTS.get(primary_diagnosis["disease"], "No specific treatment available."),
-                "all_probabilities": results,
-                "note": "FALLBACK MODE (Pure NumPy Colorimetric Heuristic)"
-            }
-        except Exception as e:
-            return {
-                "primary_diagnosis": "Analysis Error",
-                "confidence_score": 0.0,
-                "crop_type": "Unknown",
-                "treatment_recommendation": f"Image processing failed: {str(e)}. Please try a different image.",
-                "all_probabilities": [],
-                "note": f"ERROR: {str(e)}"
-            }
+def _crop_key(crop: str) -> str:
+    return crop.strip().casefold().replace(" ", "_")
 
 
 class UnifiedVisionService:
-    """
-    Unified inference service that prefers the TensorFlow model
-    when available, falling back to the NumPy service.
-    """
     def __init__(self):
         self._tf_service = None
-        self._fallback_service = None
-        self._use_tf = False
+        self._load_lock = Lock()
+        self._load_attempted = False
 
     def _init_tf(self):
-        """Lazy-load TF service on first use."""
-        if self._tf_service is not None:
-            return self._use_tf
-        try:
-            from .tf_inference import tf_vision_service
-            self._tf_service = tf_vision_service
-            if self._tf_service.load_model():
-                self._use_tf = True
-                print("[OK] Using TensorFlow EfficientNetB0 for inference (36 classes, 12 crops)")
-            else:
-                print("[INFO] TF model not available. Loading NumPy fallback...")
-                self._init_fallback()
-        except Exception as e:
-            print(f"[INFO] TF service unavailable ({e}). Loading NumPy fallback...")
-            self._init_fallback()
-        return self._use_tf
+        with self._load_lock:
+            if not self._load_attempted:
+                self._load_attempted = True
+                try:
+                    from .tf_inference import tf_vision_service
 
-    def _init_fallback(self):
-        """Lazy-load NumPy service if TF fails."""
-        if self._fallback_service is None:
-            self._fallback_service = DiseaseVisionServiceNumPy()
+                    if tf_vision_service.load_model():
+                        self._tf_service = tf_vision_service
+                except Exception:
+                    logger.exception("Failed to load the plant image classifier")
+            return self._tf_service
 
-    def predict(self, file_bytes: bytes, nursery_id: str = None) -> dict:
-        """Route prediction to the best available model."""
-        self._init_tf()
-        if self._use_tf:
-            return self._tf_service.predict(file_bytes)
-        self._init_fallback()
-        return self._fallback_service.predict(file_bytes)
+    def predict(self, file_bytes: bytes, nursery_id: str | None = None, crop: str | None = None) -> dict:
+        model = self._init_tf()
+        if model is None:
+            return abstain("classifier_unavailable")
+        requested_crop = _crop_key(crop) if crop else None
+        if requested_crop and requested_crop not in {
+            _crop_key(label.split("___", 1)[0]) for label in model.class_names if "___" in label
+        }:
+            return abstain("unsupported_crop")
+        result = model.predict(file_bytes)
+        candidates = result.get("all_probabilities", [])
+        if (
+            not candidates
+            or not all(
+                "___" in candidate["raw_disease"]
+                and isfinite(candidate["probability"])
+                and 0 <= candidate["probability"] <= 1
+                for candidate in candidates
+            )
+        ):
+            return abstain("invalid_classifier_output")
+        if requested_crop and _crop_key(candidates[0]["raw_disease"].split("___", 1)[0]) != requested_crop:
+            return abstain("crop_mismatch")
+
+        result["diagnostic_status"] = "image_candidate"
+        result["calibration_status"] = "uncalibrated"
+        result["treatment_recommendation"] = "Review the image candidate alongside a field inspection."
+        return result
 
 
-# Singleton Service Instance (unified: TF → NumPy fallback)
 vision_service = UnifiedVisionService()

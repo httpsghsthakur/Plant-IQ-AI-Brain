@@ -88,6 +88,8 @@ from api.routes.chat import router as chat_router
 from api.routes.qr_tracker import router as qr_router
 from api.routes.auth import router as auth_router
 from api.routes.admin import router as admin_router
+from api.routes.lifecycle import router as lifecycle_router
+from api.routes.biological import router as biological_router
 
 app.include_router(health_router)
 app.include_router(dashboard_router)
@@ -105,6 +107,8 @@ app.include_router(chat_router)
 app.include_router(qr_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(lifecycle_router)
+app.include_router(biological_router)
 
 
 @app.get("/", tags=["Root"])

@@ -6,6 +6,7 @@ Mirrors the PyTorch DiseaseVisionService interface for seamless integration.
 import io
 import os
 import json
+import hashlib
 from pathlib import Path
 
 import config
@@ -114,6 +115,8 @@ class TFDiseaseVisionService:
             tf.config.threading.set_inter_op_parallelism_threads(1)
 
             self.model = keras.models.load_model(str(model_path))
+            with model_path.open("rb") as artifact:
+                self.model_version = hashlib.file_digest(artifact, "sha256").hexdigest()
             model_size = model_path.stat().st_size / 1e6
             print(f"[OK] TF EfficientNetB0 model loaded ({model_size:.1f} MB)")
             
@@ -168,18 +171,18 @@ class TFDiseaseVisionService:
 
         return "Consult a plant pathologist for specific treatment recommendations."
 
-    def get_gradcam_bounding_box(self, input_tensor: np.ndarray, class_index: int) -> dict:
+    def get_gradcam_bounding_box(self, input_tensor: np.ndarray, class_index: int) -> dict | None:
         """Generate a bounding box using Grad-CAM."""
         try:
             if not hasattr(self, 'gradcam_model'):
                 last_conv_layer = self.model.get_layer('top_activation')
                 self.gradcam_model = tf.keras.models.Model(
-                    [self.model.inputs],
+                    self.model.inputs,
                     [last_conv_layer.output, self.model.output]
                 )
             
             with tf.GradientTape() as tape:
-                conv_outputs, predictions = self.gradcam_model(input_tensor)
+                conv_outputs, predictions = self.gradcam_model([input_tensor])
                 loss = predictions[:, class_index]
             
             grads = tape.gradient(loss, conv_outputs)
@@ -192,7 +195,7 @@ class TFDiseaseVisionService:
             heatmap = tf.maximum(heatmap, 0)
             max_val = tf.math.reduce_max(heatmap)
             if max_val == 0:
-                return {"top": "25%", "left": "25%", "width": "50%", "height": "50%"}
+                return None
             
             heatmap = heatmap / max_val
             heatmap = heatmap.numpy()
@@ -201,7 +204,7 @@ class TFDiseaseVisionService:
             y_indices, x_indices = np.where(heatmap > threshold)
             
             if len(y_indices) == 0 or len(x_indices) == 0:
-                return {"top": "25%", "left": "25%", "width": "50%", "height": "50%"}
+                return None
             
             hm_height, hm_width = heatmap.shape
             top = float(np.min(y_indices)) / hm_height
@@ -217,7 +220,7 @@ class TFDiseaseVisionService:
             }
         except Exception as e:
             print(f"[ERROR] Grad-CAM failed: {e}")
-            return {"top": "25%", "left": "25%", "width": "50%", "height": "50%"}
+            return None
 
     def predict(self, file_bytes: bytes) -> dict:
         """
@@ -290,6 +293,7 @@ class TFDiseaseVisionService:
             "all_probabilities": results[:10],  # Top 10 predictions
             "bounding_box": bbox,
             "model": "EfficientNetB0 (TensorFlow)",
+            "model_version": self.model_version,
             "num_classes": len(self.class_names),
         }
 

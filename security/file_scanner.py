@@ -109,7 +109,7 @@ async def validate_image_upload(file: UploadFile) -> tuple[bool, str]:
 
     # ── 1. Read file content ──────────────────────────────────────────
     try:
-        content = await file.read()
+        content = await file.read(config.MAX_UPLOAD_SIZE_BYTES + 1)
     except Exception as exc:
         logger.error("Failed to read uploaded file — filename=%s, error=%s", original_filename, exc)
         return False, "Failed to read uploaded file"
@@ -129,8 +129,7 @@ async def validate_image_upload(file: UploadFile) -> tuple[bool, str]:
         )
         return (
             False,
-            f"File size ({file_size:,} bytes) exceeds maximum allowed "
-            f"({max_size:,} bytes / {config.MAX_UPLOAD_SIZE_MB} MB)",
+            f"File size exceeds the maximum of {max_size:,} bytes ({config.MAX_UPLOAD_SIZE_MB} MB)",
         )
 
     if file_size == 0:

@@ -29,7 +29,10 @@ Create a `.env` file in the root folder (`/var/www/plantiq-ai-brain/.env`) and a
 ```env
 SUPABASE_URL=https://your-supabase-project.supabase.co
 SUPABASE_KEY=your-supabase-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-server-only-service-role-key
 ```
+
+Protected routes validate user tokens against Supabase Auth and use the service-role key to read the user's PlantIQ profile. Keep that key in the server environment. Before enabling lifecycle writes, verify the external schema and apply [the lifecycle migration](../../docs/DATABASE_ARCHITECTURE.md) in staging.
 
 ### Step 4: Run the Deploy Script
 Give execution permissions to the deploy script and run it as root:

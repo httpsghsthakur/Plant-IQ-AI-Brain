@@ -50,13 +50,13 @@ export default function AdminLayout({ user }: { user: UserProfile }) {
 
   const navItems = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "inquiries", label: "Contacts", icon: MessageSquare },
     { id: "nurseries", label: "Nurseries", icon: Building2 },
     { id: "subscriptions", label: "Billing", icon: CreditCard },
     { id: "users", label: "Users", icon: UserCog },
     { id: "system", label: "System", icon: MonitorDot },
     { id: "analytics", label: "Analytics", icon: BarChart3 },
     { id: "content", label: "Content", icon: FileText },
-    { id: "inquiries", label: "Contact Inquiries", icon: MessageSquare },
     { id: "support", label: "Support", icon: LifeBuoy },
     { id: "logs", label: "Logs", icon: History },
     { id: "settings", label: "Settings", icon: Settings },

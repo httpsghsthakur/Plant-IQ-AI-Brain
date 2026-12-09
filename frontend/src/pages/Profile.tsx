@@ -12,8 +12,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Phone,
-  X,
-  LogOut
+  X
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "../lib/utils";
@@ -62,15 +61,6 @@ export default function Profile({ user: initialUser }: ProfileProps) {
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-    } catch (err: any) {
-      showToast(err.message || 'Failed to sign out', 'error');
-    }
-  };
-
   return (
     <div className="max-w-4xl mx-auto space-y-8">
       {/* Toast Notification */}
@@ -96,14 +86,6 @@ export default function Profile({ user: initialUser }: ProfileProps) {
           <h2 className="text-3xl font-bold text-stone-900 tracking-tight">My Profile</h2>
           <p className="text-stone-500 mt-1">Manage your personal information and account settings.</p>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-2xl font-bold text-sm transition-all self-start md:self-auto"
-        >
-          <LogOut className="w-4 h-4" />
-          Logout
-        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -173,7 +155,7 @@ export default function Profile({ user: initialUser }: ProfileProps) {
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      className="w-full pl-12 pr-4 py-4 bg-stone-50 text-stone-900 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
+                      className="w-full pl-12 pr-4 py-4 bg-stone-50 border-2 border-transparent focus:border-emerald-500 focus:bg-white rounded-2xl outline-none transition-all"
                     />
                   </div>
                 </div>
@@ -186,7 +168,7 @@ export default function Profile({ user: initialUser }: ProfileProps) {
                       type="email"
                       disabled
                       value={user.email}
-                      className="w-full pl-12 pr-4 py-4 bg-stone-50 text-stone-900 border-2 border-transparent rounded-2xl outline-none opacity-60 cursor-not-allowed"
+                      className="w-full pl-12 pr-4 py-4 bg-stone-50 border-2 border-transparent rounded-2xl outline-none opacity-60 cursor-not-allowed"
                     />
                   </div>
                   <p className="text-[10px] text-stone-400 ml-1">Email cannot be changed.</p>
@@ -210,12 +192,10 @@ export default function Profile({ user: initialUser }: ProfileProps) {
             <h3 className="text-xl font-bold text-stone-900 mb-4">Account Actions</h3>
             <p className="text-stone-500 text-sm mb-6">Sign out of your account on this device.</p>
             <button 
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-2 px-8 py-4 border-2 border-stone-100 text-stone-700 hover:bg-stone-50 rounded-2xl font-bold transition-all"
+              onClick={() => supabase.auth.signOut()}
+              className="px-8 py-4 border-2 border-stone-100 text-stone-700 hover:bg-stone-50 rounded-2xl font-bold transition-all"
             >
-              <LogOut className="w-4 h-4" />
-              Logout
+              Sign Out
             </button>
           </div>
 

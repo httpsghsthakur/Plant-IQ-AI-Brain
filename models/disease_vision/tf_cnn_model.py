@@ -21,7 +21,9 @@ SUPPORTED_BACKBONES = {
     "EfficientNetB0": (tf.keras.applications.EfficientNetB0, tf.keras.applications.efficientnet.preprocess_input),
     "EfficientNetB2": (tf.keras.applications.EfficientNetB2, tf.keras.applications.efficientnet.preprocess_input),
     "EfficientNetV2S": (tf.keras.applications.EfficientNetV2S, tf.keras.applications.efficientnet_v2.preprocess_input),
+    "EfficientNetV2M": (tf.keras.applications.EfficientNetV2M, tf.keras.applications.efficientnet_v2.preprocess_input),
     "ConvNeXtTiny": (tf.keras.applications.ConvNeXtTiny, tf.keras.applications.convnext.preprocess_input),
+    "ConvNeXtSmall": (tf.keras.applications.ConvNeXtSmall, tf.keras.applications.convnext.preprocess_input),
     "ResNet50V2": (tf.keras.applications.ResNet50V2, tf.keras.applications.resnet_v2.preprocess_input),
 }
 

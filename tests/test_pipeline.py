@@ -633,6 +633,22 @@ class EnsembleModelTrainingTests(unittest.TestCase):
             anom_metrics = anom_model.train(sensor_df, pd.DataFrame(att_rows), pd.DataFrame(task_rows), inv_df)
             self.assertGreaterEqual(anom_metrics["parameter_count"], 4_000_000)
 
+            from models.disease_vision.tf_cnn_model import create_model
+            vision_model, _ = create_model(num_classes=6, backbone="EfficientNetV2S")
+            combined_params = (
+                vision_model.count_params()
+                + env_metrics["parameter_count"]
+                + health_metrics["parameter_count"]
+                + graft_metrics["parameter_count"]
+                + worker_metrics["parameter_count"]
+                + res_metrics["parameter_count"]
+                + yield_metrics["parameter_count"]
+                + fin_metrics["parameter_count"]
+                + anom_metrics["parameter_count"]
+            )
+            print(f"  [OK] Combined parameters across all 9 models: {combined_params:,}")
+            self.assertGreaterEqual(combined_params, 100_000_000)
+
 
 class DatasetCatalogTests(unittest.TestCase):
     def test_dataset_validator_removes_outliers_nulls_and_duplicates(self):

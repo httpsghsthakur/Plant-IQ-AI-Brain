@@ -22,7 +22,7 @@ MIN_REQUIRED_PARAMS = 4_000_000
 def _build_resnet_backbone(
     n_features: int,
     width: int = 1024,
-    num_blocks: int = 2,
+    num_blocks: int = 4,
     dropout_rate: float = 0.15,
 ):
     """Build a Tabular ResNet backbone with >= 4M trainable parameters."""
@@ -59,7 +59,7 @@ class _BaseTabularResNet(BaseEstimator):
     def __init__(
         self,
         width: int = 1024,
-        num_blocks: int = 2,
+        num_blocks: int = 4,
         dropout_rate: float = 0.15,
         learning_rate: float = 1e-3,
         weight_decay: float = 1e-4,
@@ -262,7 +262,7 @@ class TabularAutoencoderAnomalyDetector(_BaseTabularResNet):
     def __init__(
         self,
         width: int = 1024,
-        num_blocks: int = 2,
+        num_blocks: int = 4,
         dropout_rate: float = 0.1,
         learning_rate: float = 1e-3,
         weight_decay: float = 1e-4,

@@ -2,18 +2,29 @@ import React, { useState, useEffect, Suspense, lazy } from "react";
 import { supabase } from "./lib/supabase";
 import { UserProfile } from "./types";
 
+// Prefetchable route loaders for zero-wait repeat navigation
+const loadAdminLayout = () => import("./layouts/AdminLayout");
+const loadCustomerLayout = () => import("./layouts/CustomerLayout");
+const loadWorkerLayout = () => import("./layouts/WorkerLayout");
+const loadLogin = () => import("./pages/Login");
+const loadLanding = () => import("./pages/Landing");
+const loadAboutPage = () => import("./pages/AboutPage");
+const loadPricingPage = () => import("./pages/PricingPage");
+const loadCheckoutPage = () => import("./pages/CheckoutPage");
+const loadContactPage = () => import("./pages/ContactPage");
+
 // Layouts
-const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
-const CustomerLayout = lazy(() => import("./layouts/CustomerLayout"));
-const WorkerLayout = lazy(() => import("./layouts/WorkerLayout"));
+const AdminLayout = lazy(loadAdminLayout);
+const CustomerLayout = lazy(loadCustomerLayout);
+const WorkerLayout = lazy(loadWorkerLayout);
 
 // Pages
-const Login = lazy(() => import("./pages/Login"));
-const Landing = lazy(() => import("./pages/Landing"));
-const AboutPage = lazy(() => import("./pages/AboutPage"));
-const PricingPage = lazy(() => import("./pages/PricingPage"));
-const CheckoutPage = lazy(() => import("./pages/CheckoutPage"));
-const ContactPage = lazy(() => import("./pages/ContactPage"));
+const Login = lazy(loadLogin);
+const Landing = lazy(loadLanding);
+const AboutPage = lazy(loadAboutPage);
+const PricingPage = lazy(loadPricingPage);
+const CheckoutPage = lazy(loadCheckoutPage);
+const ContactPage = lazy(loadContactPage);
 const Traceability = lazy(() => import("./pages/Traceability"));
 const PlantDetail = lazy(() => import("./pages/PlantDetail"));
 const PendingApproval = lazy(() => import("./pages/worker/PendingApproval"));
@@ -48,6 +59,29 @@ export default function App() {
   const isPlantRoute = path.startsWith("/plant/");
   const qrCode = isTraceRoute ? path.split("/")[2] : null;
   const plantId = isPlantRoute ? path.split("/")[2] : null;
+
+  useEffect(() => {
+    // Prefetch high-intent public & auth route chunks once initial paint completes
+    const prefetchPublicRoutes = () => {
+      void loadPricingPage();
+      void loadCheckoutPage();
+      void loadLogin();
+      void loadAboutPage();
+      void loadContactPage();
+    };
+    const idleId =
+      typeof window !== "undefined" && "requestIdleCallback" in window
+        ? (window as any).requestIdleCallback(prefetchPublicRoutes, { timeout: 1500 })
+        : setTimeout(prefetchPublicRoutes, 1200);
+
+    return () => {
+      if (typeof window !== "undefined" && "cancelIdleCallback" in window) {
+        (window as any).cancelIdleCallback(idleId);
+      } else {
+        clearTimeout(idleId);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     // Check current session

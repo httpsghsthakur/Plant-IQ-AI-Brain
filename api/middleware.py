@@ -30,8 +30,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
-        response.headers["Pragma"] = "no-cache"
+        if "Cache-Control" not in response.headers:
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
 
         if config.IS_PRODUCTION:
             response.headers["Strict-Transport-Security"] = (
@@ -49,7 +50,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         # Generate or use provided request ID
         request_id = request.headers.get(config.REQUEST_ID_HEADER) or str(uuid.uuid4())
         request.state.request_id = request_id
-        request.state.start_time = time.time()
+        request.state.start_time = time.perf_counter()
 
         # Extract client IP (handle proxies)
         forwarded = request.headers.get("X-Forwarded-For")
@@ -60,16 +61,23 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
         response = await call_next(request)
 
-        # Add request ID and timing to response
-        elapsed = time.time() - request.state.start_time
+        # Add request ID and Server-Timing telemetry
+        elapsed = time.perf_counter() - request.state.start_time
+        elapsed_ms = elapsed * 1000.0
         response.headers[config.REQUEST_ID_HEADER] = request_id
         response.headers["X-Response-Time"] = f"{elapsed:.3f}s"
+        existing_timing = response.headers.get("Server-Timing")
+        app_timing = f"app;dur={elapsed_ms:.1f}"
+        response.headers["Server-Timing"] = f"{existing_timing}, {app_timing}" if existing_timing else app_timing
 
-        # Structured logging
-        logger.info(
+        log_msg = (
             f"{request.method} {request.url.path} -> {response.status_code} "
-            f"({elapsed:.3f}s) [IP:{request.state.client_ip}] [RID:{request_id[:8]}]"
+            f"({elapsed_ms:.1f}ms) [IP:{request.state.client_ip}] [RID:{request_id[:8]}]"
         )
+        if elapsed_ms > 300.0:
+            logger.warning(f"SLOW_API {log_msg}")
+        else:
+            logger.info(log_msg)
 
         return response
 

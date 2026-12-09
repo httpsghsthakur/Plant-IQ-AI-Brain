@@ -1,0 +1,12 @@
+{
+  "id": 18650545,
+  "doi": "10.5281/zenodo.18650545",
+  "title": "Dataset of Cryptographically Secured IoT Sensor Data for Controlled Environments Using SUI Blockchain",
+  "files": [
+    {
+      "key": "Signed Data.csv",
+      "size": 21666,
+      "download_url": "https://zenodo.org/api/records/18650545/files/Signed%20Data.csv/content"
+    }
+  ]
+}

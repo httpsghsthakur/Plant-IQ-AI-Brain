@@ -10,6 +10,7 @@ from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier,
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
+from ml.tabular_resnet import TabularResNetClassifier
 from typing import Dict, List
 import sys
 
@@ -93,9 +94,16 @@ class WorkerPerformanceModel:
                             random_state=config.RANDOM_STATE,
                         ),
                     ),
+                    (
+                        "resnet",
+                        TabularResNetClassifier(
+                            epochs=15,
+                            random_state=config.RANDOM_STATE,
+                        ),
+                    ),
                 ],
                 voting="soft",
-                weights=[2.0, 1.5, 1.0],
+                weights=[2.0, 1.5, 1.0, 1.5],
             )
 
         if len(X_burnout) > 5:
@@ -166,10 +174,16 @@ class WorkerPerformanceModel:
         self.is_trained = True
         self._save_models()
 
+        total_params = 0
+        for est in (self.burnout_classifier, self.absence_predictor):
+            if est is not None and hasattr(est, "named_estimators_") and "resnet" in est.named_estimators_:
+                total_params += est.named_estimators_["resnet"].count_params()
+
         metrics = {
             "burnout_classifier_accuracy": round(burnout_accuracy, 4),
             "absence_predictor_accuracy": round(absence_accuracy, 4),
             "workers_analyzed": len(worker_ids),
+            "parameter_count": int(total_params),
         }
         print(f"  [OK] Worker Performance Model trained: burnout acc={burnout_accuracy:.3f}, absence acc={absence_accuracy:.3f}")
         return metrics

@@ -12,9 +12,9 @@ from sklearn.ensemble import (
     VotingClassifier,
 )
 from sklearn.model_selection import train_test_split
-from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
+from ml.tabular_resnet import TabularResNetClassifier
 from typing import Dict, List
 import sys
 
@@ -97,17 +97,15 @@ class GraftPredictionModel:
                         ),
                     ),
                     (
-                        "mlp",
-                        MLPClassifier(
-                            hidden_layer_sizes=(128, 64),
-                            max_iter=400,
-                            early_stopping=len(X_train_scaled) >= 20,
+                        "resnet",
+                        TabularResNetClassifier(
+                            epochs=15,
                             random_state=config.RANDOM_STATE,
                         ),
                     ),
                 ],
                 voting="soft",
-                weights=[2.0, 1.5, 1.0, 0.75],
+                weights=[2.0, 1.5, 1.0, 1.5],
             )
         else:
             self.success_predictor = RandomForestClassifier(
@@ -141,12 +139,17 @@ class GraftPredictionModel:
         self.is_trained = True
         self._save_models()
 
+        total_params = 0
+        if hasattr(self.success_predictor, "named_estimators_") and "resnet" in self.success_predictor.named_estimators_:
+            total_params = self.success_predictor.named_estimators_["resnet"].count_params()
+
         metrics = {
             "accuracy": round(float(accuracy), 4),
             "training_samples": len(X_train),
             "validation_samples": len(X_val),
             "positive_rate": round(float(y.mean()), 4),
             "top_features": {name: round(float(imp), 4) for name, imp in top_features},
+            "parameter_count": int(total_params),
         }
         print(f"  [OK] Graft Prediction Model trained: accuracy={accuracy:.3f}, samples={len(X)}")
         return metrics

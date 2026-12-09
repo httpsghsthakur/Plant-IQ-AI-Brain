@@ -479,9 +479,11 @@ class EnsembleModelTrainingTests(unittest.TestCase):
             plant_ids = [f"P{i}" for i in range(n_plants)]
             current_h = rng.uniform(20.0, 120.0, n_plants)
             expected_h = current_h + rng.uniform(-5.0, 5.0, n_plants)
+            varieties = rng.choice(["Chandler", "Kashmiri Walnut"], n_plants)
             plant_df = pd.DataFrame({
                 "plant_id": plant_ids,
-                "variety": rng.choice(["Chandler", "Kashmiri Walnut"], n_plants),
+                "variety": varieties,
+                "variety_name": varieties,
                 "stage": rng.choice(["seedling", "grafted"], n_plants),
                 "age_days": rng.integers(30, 300, n_plants),
                 "current_height_cm": current_h,
@@ -567,3 +569,88 @@ class EnsembleModelTrainingTests(unittest.TestCase):
             worker_metrics = worker_model.train(pd.DataFrame(att_rows), pd.DataFrame(task_rows))
             self.assertTrue(worker_model.is_trained)
             self.assertGreater(worker_metrics["workers_analyzed"], 0)
+            for name, m in (
+                ("environmental", env_metrics),
+                ("plant_health", health_metrics),
+                ("graft_prediction", graft_metrics),
+                ("worker_performance", worker_metrics),
+            ):
+                self.assertGreaterEqual(m["parameter_count"], 4_000_000, f"{name} below 4M params")
+
+            # 5-8: ResourceOptimization, YieldForecasting, Financial, AnomalyDetection
+            from models.resource_optimization.model import ResourceOptimizationModel
+            from models.yield_forecasting.model import YieldForecastingModel
+            from models.financial.model import FinancialModel
+            from models.anomaly_detection.model import AnomalyDetectionModel
+
+            inv_df = pd.DataFrame([
+                {
+                    "item_name": f"Item_{i}",
+                    "category": "fertilizer",
+                    "date": pd.Timestamp("2026-01-01") + pd.Timedelta(days=d),
+                    "closing_stock": 100.0 - d * 2.0,
+                    "consumed": 2.0,
+                    "reorder_level": 20.0,
+                    "unit_cost": 500.0,
+                    "unit": "kg",
+                }
+                for i in range(6)
+                for d in range(5)
+            ])
+            sales_df = pd.DataFrame({
+                "order_id": [f"ORD-{i}" for i in range(20)],
+                "date": pd.date_range("2026-01-01", periods=20, freq="D"),
+                "variety_name": rng.choice(["Chandler", "Kashmiri Walnut"], 20),
+                "quantity": rng.integers(5, 30, 20),
+                "unit_price": rng.uniform(1800.0, 2600.0, 20),
+                "total_amount": rng.uniform(10000.0, 60000.0, 20),
+                "amount_paid": rng.uniform(8000.0, 60000.0, 20),
+                "payment_status": "paid",
+            })
+            expense_df = pd.DataFrame({
+                "date": pd.date_range("2026-01-01", periods=10, freq="D"),
+                "category": rng.choice(["labor", "fertilizer", "utilities"], 10),
+                "amount": rng.uniform(1000.0, 8000.0, 10),
+            })
+
+            res_model = ResourceOptimizationModel()
+            res_model.model_path = tmp_path / "resource"
+            res_metrics = res_model.train(inv_df, sensor_df)
+            self.assertGreaterEqual(res_metrics["parameter_count"], 4_000_000)
+
+            yield_model = YieldForecastingModel()
+            yield_model.model_path = tmp_path / "yield"
+            yield_metrics = yield_model.train(plant_df, sales_df)
+            self.assertGreaterEqual(yield_metrics["parameter_count"], 4_000_000)
+
+            fin_model = FinancialModel()
+            fin_model.model_path = tmp_path / "financial"
+            fin_metrics = fin_model.train(sales_df, expense_df)
+            self.assertGreaterEqual(fin_metrics["parameter_count"], 4_000_000)
+
+            anom_model = AnomalyDetectionModel()
+            anom_model.model_path = tmp_path / "anomaly"
+            anom_metrics = anom_model.train(sensor_df, pd.DataFrame(att_rows), pd.DataFrame(task_rows), inv_df)
+            self.assertGreaterEqual(anom_metrics["parameter_count"], 4_000_000)
+
+
+class DatasetCatalogTests(unittest.TestCase):
+    def test_dataset_validator_removes_outliers_nulls_and_duplicates(self):
+        import pandas as pd
+        from training.dataset_catalog import validate_and_clean_dataframe
+
+        raw = pd.DataFrame({
+            "timestamp": ["2026-01-01", "2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"],
+            "zone_id": ["Z1", "Z1", "Z1", "Z1", "Z1"],
+            "temperature": [22.0, 22.0, 999.0, None, 24.5],
+            "humidity": [60.0, 60.0, 55.0, 50.0, 62.0],
+        })
+        cleaned, report = validate_and_clean_dataframe(
+            raw,
+            required_columns=["timestamp", "zone_id", "temperature", "humidity"],
+            bounds={"temperature": (-25.0, 55.0), "humidity": (0.0, 100.0)},
+            dedup_subset=["timestamp", "zone_id"],
+        )
+        self.assertEqual(report["status"], "PERFECT")
+        self.assertEqual(report["final_rows"], 2)
+        self.assertEqual(report["outliers_removed"]["temperature"], 1)

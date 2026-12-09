@@ -13,9 +13,9 @@ from sklearn.ensemble import (
 )
 from sklearn.metrics import mean_absolute_error
 from sklearn.model_selection import train_test_split
-from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 from xgboost import XGBRegressor
+from ml.tabular_resnet import TabularResNetRegressor
 from typing import Dict, List
 import sys
 
@@ -129,16 +129,14 @@ class PlantHealthModel:
                         ),
                     ),
                     (
-                        "mlp",
-                        MLPRegressor(
-                            hidden_layer_sizes=(128, 64),
-                            max_iter=400,
-                            early_stopping=len(X_train_scaled) >= 20,
+                        "resnet",
+                        TabularResNetRegressor(
+                            epochs=15,
                             random_state=config.RANDOM_STATE,
                         ),
                     ),
                 ],
-                weights=[2.0, 1.5, 1.0, 0.75],
+                weights=[2.0, 1.5, 1.0, 1.5],
             )
 
         # Train growth deviation predictor ensemble
@@ -156,6 +154,11 @@ class PlantHealthModel:
         self.is_trained = True
         self._save_models()
 
+        total_params = (
+            self.growth_predictor.named_estimators_["resnet"].count_params()
+            + self.mortality_predictor.named_estimators_["resnet"].count_params()
+        )
+
         metrics = {
             "growth_predictor_r2": round(float(growth_r2), 4),
             "growth_predictor_mae": round(float(growth_mae), 4),
@@ -164,6 +167,7 @@ class PlantHealthModel:
             "training_samples": len(X_train),
             "validation_samples": len(X_val),
             "features_used": len(available_cols),
+            "parameter_count": int(total_params),
         }
         print(f"  [OK] Plant Health Model trained: growth R2={growth_r2:.3f}, mortality R2={mortality_r2:.3f}")
         return metrics

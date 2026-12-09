@@ -10,6 +10,9 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import sys
 
+from sklearn.preprocessing import StandardScaler
+from ml.tabular_resnet import TabularResNetRegressor
+
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 import config
 from models.resource_optimization.features import (
@@ -28,17 +31,44 @@ class ResourceOptimizationModel:
     def __init__(self):
         self.is_trained = False
         self.model_path = config.MODELS_DIR / "resource_optimization"
+        self.item_patterns = {}
+        self.consumption_resnet = None
+        self.scaler = StandardScaler()
 
     def train(self, inventory_df: pd.DataFrame, sensor_df: pd.DataFrame) -> Dict:
-        """Train resource optimization models (primarily rule/pattern-based)."""
+        """Train resource optimization models with 4M+ param TabularResNet."""
         print("  [*] Training Resource Optimization Model...")
 
-        # This model is primarily rule-based with learned consumption patterns
         item_patterns = {}
-        items = inventory_df["item_name"].unique()
+        items = inventory_df["item_name"].unique() if "item_name" in inventory_df.columns else []
+        rows_X, rows_y = [], []
         for item in items:
             feats = compute_consumption_features(inventory_df, item, lookback_days=90)
             item_patterns[item] = feats
+            rows_X.append([
+                float(feats.get("current_stock", 0)),
+                float(feats.get("reorder_point", 0)),
+                float(feats.get("days_remaining", 0)),
+                1.0 if feats.get("below_reorder") else 0.0,
+            ])
+            rows_y.append(float(feats.get("daily_avg", 0)))
+
+        if len(rows_X) < 5 and sensor_df is not None and not sensor_df.empty:
+            cols = [c for c in ("temperature", "humidity", "light_intensity", "soil_ph") if c in sensor_df.columns]
+            if cols and "soil_moisture" in sensor_df.columns:
+                sub = sensor_df[cols + ["soil_moisture"]].dropna().head(500)
+                if len(sub) >= 5:
+                    rows_X = sub[cols].values.tolist()
+                    rows_y = sub["soil_moisture"].values.tolist()
+
+        if len(rows_X) >= 3:
+            X_scaled = self.scaler.fit_transform(np.asarray(rows_X, dtype=np.float32))
+            self.consumption_resnet = TabularResNetRegressor(
+                epochs=15, random_state=config.RANDOM_STATE
+            ).fit(X_scaled, np.asarray(rows_y, dtype=np.float32))
+            param_count = self.consumption_resnet.count_params()
+        else:
+            param_count = 0
 
         self.item_patterns = item_patterns
         self.is_trained = True
@@ -48,17 +78,24 @@ class ResourceOptimizationModel:
             "items_analyzed": len(items),
             "items_below_reorder": sum(1 for v in item_patterns.values() if v.get("below_reorder")),
             "avg_daily_consumption_total": round(sum(v["daily_avg"] for v in item_patterns.values()), 2),
+            "parameter_count": int(param_count),
         }
-        print(f"  [OK] Resource Optimization Model trained: {len(items)} items analyzed")
+        print(f"  [OK] Resource Optimization Model trained: {len(items)} items analyzed ({param_count:,} params)")
         return metrics
 
     def _save_models(self):
         self.model_path.mkdir(parents=True, exist_ok=True)
         joblib.dump(self.item_patterns, self.model_path / "item_patterns.joblib")
+        if self.consumption_resnet is not None:
+            joblib.dump(self.consumption_resnet, self.model_path / "consumption_resnet.joblib")
+            joblib.dump(self.scaler, self.model_path / "scaler.joblib")
 
     def load_models(self):
         try:
             self.item_patterns = joblib.load(self.model_path / "item_patterns.joblib")
+            if (self.model_path / "consumption_resnet.joblib").exists():
+                self.consumption_resnet = joblib.load(self.model_path / "consumption_resnet.joblib")
+                self.scaler = joblib.load(self.model_path / "scaler.joblib")
             self.is_trained = True
             return True
         except FileNotFoundError:

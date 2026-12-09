@@ -15,9 +15,9 @@ from sklearn.ensemble import (
 )
 from sklearn.metrics import mean_absolute_error
 from sklearn.model_selection import train_test_split
-from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier, XGBRegressor
+from ml.tabular_resnet import TabularResNetClassifier, TabularResNetRegressor
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import sys
@@ -143,8 +143,15 @@ class EnvironmentalModel:
                             n_jobs=-1,
                         ),
                     ),
+                    (
+                        "resnet",
+                        TabularResNetRegressor(
+                            epochs=15,
+                            random_state=config.RANDOM_STATE,
+                        ),
+                    ),
                 ],
-                weights=[2.0, 1.5, 1.0],
+                weights=[2.0, 1.5, 1.0, 1.5],
             )
 
         # Train temperature predictor ensemble
@@ -187,17 +194,15 @@ class EnvironmentalModel:
                         ),
                     ),
                     (
-                        "mlp",
-                        MLPClassifier(
-                            hidden_layer_sizes=(128, 64),
-                            max_iter=400,
-                            early_stopping=len(X_train_scaled) >= 20,
+                        "resnet",
+                        TabularResNetClassifier(
+                            epochs=15,
                             random_state=config.RANDOM_STATE,
                         ),
                     ),
                 ],
                 voting="soft",
-                weights=[2.0, 1.5, 1.0],
+                weights=[2.0, 1.5, 1.5],
             )
         else:
             self.risk_classifier = RandomForestClassifier(
@@ -212,6 +217,12 @@ class EnvironmentalModel:
         self.is_trained = True
         self._save_models()
 
+        resnet_temp = self.temp_predictor.named_estimators_["resnet"]
+        resnet_moist = self.moisture_predictor.named_estimators_["resnet"]
+        total_params = resnet_temp.count_params() + resnet_moist.count_params()
+        if hasattr(self.risk_classifier, "named_estimators_") and "resnet" in self.risk_classifier.named_estimators_:
+            total_params += self.risk_classifier.named_estimators_["resnet"].count_params()
+
         metrics = {
             "temp_predictor_r2": round(float(temp_score), 4),
             "temp_predictor_mae": round(float(temp_mae), 4),
@@ -221,6 +232,7 @@ class EnvironmentalModel:
             "training_samples": len(X_train),
             "validation_samples": len(X_val),
             "features_used": len(feature_cols + lag_cols),
+            "parameter_count": int(total_params),
         }
         print(f"  [OK] Environmental Model trained: temp R2={temp_score:.3f}, moisture R2={moisture_score:.3f}, risk acc={risk_score:.3f}")
         return metrics

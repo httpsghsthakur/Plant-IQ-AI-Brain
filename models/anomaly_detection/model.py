@@ -7,6 +7,8 @@ import pandas as pd
 import joblib
 from pathlib import Path
 from sklearn.ensemble import IsolationForest
+from sklearn.preprocessing import StandardScaler
+from ml.tabular_resnet import TabularAutoencoderAnomalyDetector
 from datetime import datetime
 from typing import Dict, List
 import sys
@@ -29,6 +31,8 @@ class AnomalyDetectionModel:
 
     def __init__(self):
         self.isolation_forest = None
+        self.sensor_autoencoder = None
+        self.scaler = StandardScaler()
         self.sensor_baselines = {}
         self.worker_baselines = {}
         self.is_trained = False
@@ -36,16 +40,17 @@ class AnomalyDetectionModel:
 
     def train(self, sensor_df: pd.DataFrame, attendance_df: pd.DataFrame,
               task_df: pd.DataFrame, inventory_df: pd.DataFrame) -> Dict:
-        """Train anomaly detection models."""
+        """Train anomaly detection models (Isolation Forest + 4M+ param Autoencoder)."""
         print("  [*] Training Anomaly Detection Model...")
 
         # Compute baselines
         self.sensor_baselines = compute_sensor_baselines(sensor_df)
         self.worker_baselines = compute_worker_baseline(attendance_df, task_df)
 
-        # Train Isolation Forest on sensor data
+        # Train Isolation Forest + 4M+ param Autoencoder on sensor data
         sensor_cols = ["temperature", "humidity", "soil_moisture"]
         available_cols = [c for c in sensor_cols if c in sensor_df.columns]
+        param_count = 0
 
         if len(available_cols) >= 2:
             X = sensor_df[available_cols].dropna().values
@@ -56,6 +61,12 @@ class AnomalyDetectionModel:
                     random_state=config.RANDOM_STATE,
                 )
                 self.isolation_forest.fit(X)
+            if len(X) >= 10:
+                X_scaled = self.scaler.fit_transform(X.astype(np.float32))
+                self.sensor_autoencoder = TabularAutoencoderAnomalyDetector(
+                    epochs=15, contamination=0.05, random_state=config.RANDOM_STATE
+                ).fit(X_scaled)
+                param_count = self.sensor_autoencoder.count_params()
 
         self.is_trained = True
         self._save_models()
@@ -64,8 +75,10 @@ class AnomalyDetectionModel:
             "zones_monitored": len(self.sensor_baselines),
             "workers_baselined": len(self.worker_baselines),
             "isolation_forest_trained": self.isolation_forest is not None,
+            "autoencoder_trained": self.sensor_autoencoder is not None,
+            "parameter_count": int(param_count),
         }
-        print(f"  [OK] Anomaly Detection Model trained: {len(self.sensor_baselines)} zones, {len(self.worker_baselines)} workers")
+        print(f"  [OK] Anomaly Detection Model trained: {len(self.sensor_baselines)} zones, {len(self.worker_baselines)} workers ({param_count:,} params)")
         return metrics
 
     def _save_models(self):
@@ -74,6 +87,9 @@ class AnomalyDetectionModel:
         joblib.dump(self.worker_baselines, self.model_path / "worker_baselines.joblib")
         if self.isolation_forest:
             joblib.dump(self.isolation_forest, self.model_path / "isolation_forest.joblib")
+        if self.sensor_autoencoder is not None:
+            joblib.dump(self.sensor_autoencoder, self.model_path / "sensor_autoencoder.joblib")
+            joblib.dump(self.scaler, self.model_path / "scaler.joblib")
 
     def load_models(self):
         try:
@@ -83,6 +99,9 @@ class AnomalyDetectionModel:
                 self.isolation_forest = joblib.load(self.model_path / "isolation_forest.joblib")
             except FileNotFoundError:
                 pass
+            if (self.model_path / "sensor_autoencoder.joblib").exists():
+                self.sensor_autoencoder = joblib.load(self.model_path / "sensor_autoencoder.joblib")
+                self.scaler = joblib.load(self.model_path / "scaler.joblib")
             self.is_trained = True
             return True
         except FileNotFoundError:

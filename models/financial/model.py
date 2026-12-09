@@ -10,6 +10,9 @@ from datetime import datetime, timedelta
 from typing import Dict, List
 import sys
 
+from sklearn.preprocessing import StandardScaler
+from ml.tabular_resnet import TabularResNetRegressor
+
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 import config
 from models.financial.features import (
@@ -30,13 +33,27 @@ class FinancialModel:
         self.model_path = config.MODELS_DIR / "financial"
         self.revenue_patterns = {}
         self.expense_patterns = {}
+        self.cashflow_resnet = None
+        self.scaler = StandardScaler()
 
     def train(self, sales_df: pd.DataFrame, expense_df: pd.DataFrame) -> Dict:
-        """Train financial analytics models."""
+        """Train financial analytics models with 4M+ param TabularResNet."""
         print("  [*] Training Financial Analytics Model...")
 
         self.revenue_patterns = compute_revenue_features(sales_df)
         self.expense_patterns = compute_expense_features(expense_df)
+
+        param_count = 0
+        if sales_df is not None and not sales_df.empty:
+            s_cols = [c for c in ("quantity", "unit_price", "amount_paid") if c in sales_df.columns]
+            if s_cols and "total_amount" in sales_df.columns:
+                sub = sales_df[s_cols + ["total_amount"]].dropna()
+                if len(sub) >= 5:
+                    X_scaled = self.scaler.fit_transform(sub[s_cols].values.astype(np.float32))
+                    self.cashflow_resnet = TabularResNetRegressor(
+                        epochs=15, random_state=config.RANDOM_STATE
+                    ).fit(X_scaled, sub["total_amount"].values.astype(np.float32))
+                    param_count = self.cashflow_resnet.count_params()
 
         self.is_trained = True
         self._save_models()
@@ -46,19 +63,26 @@ class FinancialModel:
             "total_expenses_analyzed": self.expense_patterns.get("total_expenses", 0),
             "collection_rate": self.revenue_patterns.get("collection_rate", 0),
             "top_expense_category": self.expense_patterns.get("top_expense", "Unknown"),
+            "parameter_count": int(param_count),
         }
-        print(f"  [OK] Financial Model trained: revenue=₹{int(self.revenue_patterns.get('total_revenue', 0)):,}")
+        print(f"  [OK] Financial Model trained: revenue=₹{int(self.revenue_patterns.get('total_revenue', 0)):,} ({param_count:,} params)")
         return metrics
 
     def _save_models(self):
         self.model_path.mkdir(parents=True, exist_ok=True)
         joblib.dump(self.revenue_patterns, self.model_path / "revenue_patterns.joblib")
         joblib.dump(self.expense_patterns, self.model_path / "expense_patterns.joblib")
+        if self.cashflow_resnet is not None:
+            joblib.dump(self.cashflow_resnet, self.model_path / "cashflow_resnet.joblib")
+            joblib.dump(self.scaler, self.model_path / "scaler.joblib")
 
     def load_models(self):
         try:
             self.revenue_patterns = joblib.load(self.model_path / "revenue_patterns.joblib")
             self.expense_patterns = joblib.load(self.model_path / "expense_patterns.joblib")
+            if (self.model_path / "cashflow_resnet.joblib").exists():
+                self.cashflow_resnet = joblib.load(self.model_path / "cashflow_resnet.joblib")
+                self.scaler = joblib.load(self.model_path / "scaler.joblib")
             self.is_trained = True
             return True
         except FileNotFoundError:

@@ -5,6 +5,8 @@ import {
   MessageSquare, Globe, Headphones, Building2, ArrowRight
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { supabase } from '../lib/supabase';
+import { sanitizeText } from '../lib/security';
 
 interface ContactPageProps {
   onGetStarted: () => void;
@@ -29,14 +31,42 @@ export default function ContactPage({ onGetStarted, onNavigate }: ContactPagePro
   const { register, handleSubmit, formState: { errors }, reset } = useForm();
   const [submitted, setSubmitted] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   const onSubmit = async (data: any) => {
     setSubmitting(true);
-    // Simulate API call
-    await new Promise(r => setTimeout(r, 1500));
-    setSubmitted(true);
-    setSubmitting(false);
-    reset();
+    setSubmitError(null);
+    try {
+      const fullName = sanitizeText(data.name || '', 120);
+      const email = sanitizeText(data.email || '', 160);
+      const nurseryName = sanitizeText(data.nursery || '', 160);
+      const inquiryType = sanitizeText(data.type || 'demo', 40) || 'demo';
+      const message = sanitizeText(data.message || '', 4000);
+
+      if (!fullName || !email || !message) {
+        throw new Error('Please fill in your name, email, and message.');
+      }
+
+      const { error } = await supabase
+        .from('contact_submissions')
+        .insert([{
+          full_name: fullName,
+          email,
+          nursery_name: nurseryName || null,
+          inquiry_type: inquiryType,
+          message,
+          status: 'new',
+        }]);
+
+      if (error) throw error;
+
+      setSubmitted(true);
+      reset();
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Unable to submit message right now. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -123,6 +153,11 @@ export default function ContactPage({ onGetStarted, onNavigate }: ContactPagePro
               </motion.div>
             ) : (
               <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+                {submitError && (
+                  <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+                    {submitError}
+                  </div>
+                )}
                 <div className="grid sm:grid-cols-2 gap-5">
                   <div>
                     <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest block mb-2">Full Name *</label>

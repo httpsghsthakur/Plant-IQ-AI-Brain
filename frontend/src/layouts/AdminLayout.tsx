@@ -56,6 +56,7 @@ export default function AdminLayout({ user }: { user: UserProfile }) {
     { id: "system", label: "System", icon: MonitorDot },
     { id: "analytics", label: "Analytics", icon: BarChart3 },
     { id: "content", label: "Content", icon: FileText },
+    { id: "inquiries", label: "Contact Inquiries", icon: MessageSquare },
     { id: "support", label: "Support", icon: LifeBuoy },
     { id: "logs", label: "Logs", icon: History },
     { id: "settings", label: "Settings", icon: Settings },
